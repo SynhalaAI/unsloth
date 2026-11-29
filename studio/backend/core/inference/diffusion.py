@@ -169,7 +169,11 @@ from .diffusion_conditioning import (
     reference_request_pixels,
     match_source_size,
 )
-from .diffusion_ideogram4 import ideogram4_repo_is_fp8, load_ideogram4_pipeline
+from .diffusion_ideogram4 import (
+    ideogram4_host_plan,
+    ideogram4_repo_is_fp8,
+    load_ideogram4_pipeline,
+)
 from .diffusion_hidream import (
     HIDREAM_FAMILY_NAME,
     HIDREAM_LLAMA_BF16_BYTES,
@@ -261,6 +265,7 @@ from .diffusion_memory import (
     reference_kv_cache_mib,
     image_activation_verdict,
     ACTIVATION_REFUSE,
+    _offload_groups,
     graph_release_fits,
     guard_release_graphs_enabled,
     raise_on_unified_memory_shortfall,
@@ -349,6 +354,7 @@ from .diffusion_speed import (
     family_compiles_regionally,
     fp16_compile_explicit_only,
     fp16_unet_offloaded,
+    unset_speed_on_rocm,
     fused_qkv_added_bytes,
     fresh_compile_count,
     restore_unfused_projections,
@@ -395,9 +401,11 @@ from . import diffusion_prompt_cache as prompt_cache
 from . import diffusion_embeddings
 from . import diffusion_te_release as te_release
 from . import diffusion_te_residency as te_residency
+from . import diffusion_vae_park as vae_park
 from . import diffusion_gguf_compile as gguf_compile
 from . import diffusion_bg_compile as bg_compile
 from . import diffusion_cuda_graph as cuda_graph
+from . import diffusion_batch_trace as batch_trace
 from . import diffusion_int8_cutlass_defer as int8_defer
 from .diffusion_block_graph import compile_below_hooks_enabled, compile_pipe_below_offload_hooks
 from . import diffusion_render_thread as render_thread
@@ -953,6 +961,17 @@ _MIRRORED_UPSTREAMS: frozenset[str] = frozenset(
 )
 
 
+def _release_repo_id(repo_id: str) -> str:
+    """The upstream release ``repo_id`` holds the bytes of: a mirror via ``canonical_base``, and a retired full copy
+    (``unsloth/flux-3-image-klein[-base]``, the whole BFL repo) via ``retired_full_copy_base``, as
+    ``_same_base_model`` does. Without the second step a cold load of a retired copy found no size table, planned
+    "model size unknown; staying resident" and ran out of memory on a 12 GB card."""
+    from .diffusion_families import retired_full_copy_base
+
+    release = canonical_base(repo_id).strip()
+    return retired_full_copy_base(release) or release
+
+
 def _incomplete_release_cache_floor(
     fam: Any,
     repo_id: Optional[str],
@@ -966,7 +985,7 @@ def _incomplete_release_cache_floor(
     priced FLUX.1-dev at 9.3 GB, then OOM'd on a 22 GB card; fine-tunes keep their own bytes."""
     if complete or not repo_id:
         return None
-    release = canonical_base(repo_id).strip()
+    release = _release_repo_id(repo_id)
     key = release.lower()
     if not (
         key == str(getattr(fam, "base_repo", "") or "").strip().lower()
@@ -1186,6 +1205,19 @@ def _record_load_lora_specs(pipe: Any, loras: Any) -> None:
         setattr(pipe, _LOAD_LORA_SPECS_ATTR, tuple(specs))
     except Exception:  # noqa: BLE001 - a pipe that refuses attributes just reports none
         pass
+
+
+def _race_adapters_active(pipe: Any) -> bool:
+    """Whether the load carries adapters with a non-zero weight: applied now, baked in, or requested at load."""
+    if pipe is None:
+        return False
+    if any(
+        float(entry[2]) != 0
+        for entry in getattr(pipe, "_unsloth_loras", ()) or ()
+        if len(entry) > 2
+    ):
+        return True
+    return any(float(spec.get("weight", 0) or 0) != 0 for spec in _load_lora_specs(pipe))
 
 
 def _load_lora_specs(pipe: Any) -> list:
@@ -1856,13 +1888,27 @@ def _generation_chunks(
     batch_size: int,
     *,
     layer_count: Any = None,
+    pipe: Any = None,
 ) -> list:
     """Per-forward chunks of ``(prompt, seed)`` jobs. Layered: one input per forward. FLUX.3 and Anima run one image
     per modular call, so each image is its own chunk: every one then gets its own encode, denoise and decode phase, and
     the text-encoder release that comes with entering denoise (one chunk of several images would release it once,
     and the next image's encode would bring it back for the rest of the chunk)."""
-    if layer_count or is_flux3_family(family) or is_anima_family(family):
+    from .diffusion_batch_adapters import BATCHED_FORWARD_ATTR, batched_forward
+
+    # Anima fuses rows only on a card with a G2c verdict (diffusion_batch_adapters).
+    if getattr(family, BATCHED_FORWARD_ATTR, None) is not True and (
+        layer_count
+        or is_flux3_family(family)
+        or (is_anima_family(family) and not (pipe is not None and batched_forward(family, pipe)))
+    ):
         return [[job] for job in jobs]
+    if is_anima_family(family):
+        # Anima fuses only rows of one conditioned length; one chunk per such run keeps each call's phase hooks.
+        from .diffusion_anima import prompt_length_runs
+        return [
+            chunk for run in prompt_length_runs(pipe, jobs) for chunk in chunk_jobs(run, batch_size)
+        ]
     return chunk_jobs(jobs, batch_size)
 
 
@@ -3924,6 +3970,26 @@ def _guard_graph_handles(state: Any) -> tuple:
     return tuple(handles.values())
 
 
+def _edit_vae_park_credit(
+    pipe: Any, state_pipe: Any, guard_target: Any, guard_kwargs: dict, short_mib: int
+) -> int:
+    """MiB to credit an edit whose VAE waits on the host through the denoise, else 0: only a hookless resident
+    transformer (hooking it is what the credit avoids), a VAE wholly on the guard's card that covers the live
+    shortfall ``short_mib``, and only when the guard then admits the request."""
+    try:
+        transformer = getattr(state_pipe, "transformer", None)
+        if transformer is None or _offload_groups(transformer):
+            return 0
+        if _vae_on_other_card(pipe, guard_target) is not None:
+            return 0
+        mib = vae_park.parkable_mib(getattr(pipe, "vae", None), guard_target.torch_device)
+        if mib <= 0 or int(short_mib) > mib or not vae_park.credit_fits(guard_kwargs, mib):
+            return 0
+        return mib
+    except Exception:  # noqa: BLE001 - unknown: the transformer streams as before
+        return 0
+
+
 def _release_graphs_for_guard(
     state: Any, guard_kwargs: dict, rebuild: Callable[[], dict], logger: Any
 ) -> dict:
@@ -5017,11 +5083,12 @@ def _pipe_tokenizers(pipe: Any) -> list:
 
 
 def _key_tokenizes(family: Any, pipe: Any) -> bool:
-    from .diffusion_text_length import FLUX_T5_FAMILIES
-    return (
-        getattr(family, "name", None) in FLUX_T5_FAMILIES
-        or getattr(family, "textual_inversion", None) is not None
-    )
+    from .diffusion_batch_adapters import DEFAULT_ADAPTER, adapter_for, key_tokenizes
+
+    adapter = adapter_for(family, pipe)
+    if adapter is not None and adapter is not DEFAULT_ADAPTER:
+        return bool(getattr(adapter, "tokenizes", True))
+    return key_tokenizes(family)
 
 
 def prime_coalesce_tokenizers(family: Any, pipe: Any) -> None:
@@ -5097,13 +5164,15 @@ def _clip_chunk_counts(pipe: Any, prompt: str) -> Optional[tuple]:
 def coalesce_prompt_key(family: Any, pipe: Any, prompt: str) -> Optional[tuple]:
     """What a prompt must share with batch neighbours to render as alone; None = never batch it.
 
-    MiniMax-H3 / Qwen-Image-2.1 gain nothing batched; MOSS batches only where its layer-major win was measured;
-    FLUX.1 pads T5 per call; SD / SDXL chunk per call."""
-    from .diffusion_families import MINIMAX_H3_IMAGE_FAMILY_NAME, MOSS_IMAGE_FAMILY_NAME
-    from .diffusion_qwenimage21 import _CLASS as QWENIMAGE21_CLASS
+    The family's batch adapter decides (diffusion_batch_adapters): a family whose call does not fuse the rows
+    (``batched_forward`` False: MiniMax-H3, Qwen-Image-2.1, FLUX.3, layered by default) never batches; Anima batches
+    only on a card with a stored G2c verdict;
+    MOSS batches only where its layer-major win was measured (diffusion_moss_image.coalesce_key); FLUX.1 pads T5 per
+    call; SD / SDXL chunk per call."""
+    from .diffusion_batch_adapters import adapter_for
+    from .diffusion_families import MOSS_IMAGE_FAMILY_NAME
 
-    name = getattr(family, "name", None)
-    if name == MOSS_IMAGE_FAMILY_NAME:
+    if getattr(family, "name", None) == MOSS_IMAGE_FAMILY_NAME:
         if getattr(pipe, "transformer", None) is None:
             return None
         try:  # the MOSS module needs diffusers at import; a missing or broken one renders alone
@@ -5111,29 +5180,20 @@ def coalesce_prompt_key(family: Any, pipe: Any, prompt: str) -> Optional[tuple]:
             return coalesce_key(pipe)
         except Exception:  # noqa: BLE001 - an unreadable load renders alone
             return None
-    if name == MINIMAX_H3_IMAGE_FAMILY_NAME:
-        return None
-    if type(getattr(pipe, "transformer", None)).__name__ == QWENIMAGE21_CLASS:
+    adapter = adapter_for(family, pipe)
+    if adapter is None:
         return None
     pipe = _KeyPipe(pipe) if pipe is not None else None
     try:
         with _KEY_TOKENIZE_LOCK:
-            return _coalesce_prompt_key(family, name, pipe, prompt)
+            return adapter.prepare(family, pipe, prompt)
     except Exception:  # noqa: BLE001 - a prompt that cannot be measured renders alone
         return None
 
 
 def _coalesce_prompt_key(family: Any, name: Any, pipe: Any, prompt: str) -> Optional[tuple]:
-    from .diffusion_prompt_weighting import has_prompt_syntax
-    from .diffusion_text_length import FLUX_T5_FAMILIES, flux_t5_sequence_length
-
-    if name in FLUX_T5_FAMILIES:
-        bucket = flux_t5_sequence_length(getattr(pipe, "tokenizer_2", None), [prompt])
-        return None if bucket is None else ("t5 bucket", bucket)
-    if getattr(family, "textual_inversion", None) is not None:
-        chunks = _clip_chunk_counts(pipe, prompt)
-        return None if chunks is None else ("clip", has_prompt_syntax(prompt), chunks)
-    return ()
+    from .diffusion_batch_adapters import DEFAULT_ADAPTER
+    return DEFAULT_ADAPTER.prepare(family, pipe, prompt)
 
 
 def _per_call_activation_scale(state: Any) -> Optional[str]:
@@ -5159,6 +5219,27 @@ def _per_call_activation_scale(state: Any) -> Optional[str]:
     return None
 
 
+def _chunk_rows(kwargs: dict) -> int:
+    """Images one pipe call renders: one generator per image, else prompts x images per prompt."""
+    generator = kwargs.get("generator")
+    if isinstance(generator, (list, tuple)) and generator:
+        return len(generator)
+    prompt = kwargs.get("prompt")
+    count = len(prompt) if isinstance(prompt, (list, tuple)) else 1
+    try:
+        return count * max(1, int(kwargs.get("num_images_per_prompt") or 1))
+    except (TypeError, ValueError):
+        return count
+
+
+def _batch_trace_snapshot() -> Optional[dict]:
+    try:
+        from .diffusion_batch_trace import snapshot
+        return snapshot()
+    except Exception:  # noqa: BLE001 - status never fails on a counter
+        return None
+
+
 def _denoiser_streams_from_host(state: Any) -> bool:
     """Denoiser weights stream from host each render (any offload with an unpinned group; unreadable = streamed)."""
     policy = getattr(state, "offload_policy", OFFLOAD_NONE) or OFFLOAD_NONE
@@ -5169,6 +5250,105 @@ def _denoiser_streams_from_host(state: Any) -> bool:
     from .diffusion_memory import DENOISER_RESIDENT
 
     return denoiser_offload(getattr(state, "pipe", None), policy) != DENOISER_RESIDENT
+
+
+def _default_request_batching(state: Any) -> dict[str, Any]:
+    """Today's rules: the conservative answer for any load, card and shape no race has measured."""
+    scaled = _per_call_activation_scale(state)
+    if scaled is not None:
+        # Per-tensor activation scale from the call's amax: one prompt would set every member's quantization.
+        return {
+            "mode": "serial",
+            "reason": f"per-tensor dynamic activation scales ({scaled}): one request would set every batch "
+            "member's quantization, so concurrent requests render one at a time",
+        }
+    if not _denoiser_streams_from_host(state):
+        # Measured (A100 / RTX PRO 6000, batch 4): resident 0.81x-1.19x of serial, streamed 1.47x-3.35x.
+        return {
+            "mode": "serial",
+            "reason": "resident weights: a shared call is no faster than one request at a time, so "
+            "concurrent requests render one at a time",
+            "measurable": True,
+        }
+    if getattr(state, "cuda_graphs", ()):
+        # A new batch size would record graphs inside a user's slot; batching measured no faster. Only an idle race
+        # records batch-size graphs (diffusion_cuda_graph.batch_rows).
+        return {
+            "mode": "serial",
+            "reason": "CUDA graphs replay one batch size; concurrent requests render one at a time",
+            "measurable": True,
+        }
+    if "compiled" in (state.speed_optims or ()) and compiled_shapes_are_static(
+        state.pipe, state.speed_mode
+    ):
+        return {
+            "mode": "compiled_sizes",
+            "reason": "static compile: concurrent requests share a call only at batch sizes already compiled",
+        }
+    return {
+        "mode": "any",
+        "reason": "concurrent requests with the same settings share one call",
+    }
+
+
+def _step_cache_couples_rows(state: Any, steps: Optional[int]) -> bool:
+    """Whether FBCache can run this call: it decides skips from one batch-wide residual mean, so one request's image
+    would decide whether another's blocks run. A static schedule decides by step only and is row-independent.
+    Unknown steps on an AUTO cache count as engaged."""
+    from .diffusion_cache import TC_FBCACHE, auto_step_cache_mode
+
+    if getattr(state, "cache_auto", False):
+        if steps is None:
+            return True
+        try:
+            return auto_step_cache_mode(int(steps)) == TC_FBCACHE
+        except (TypeError, ValueError):
+            return True
+    return getattr(state, "transformer_cache", None) == TC_FBCACHE
+
+
+def _measured_sizes(
+    state: Any,
+    width: Any,
+    height: Any,
+    guidance: Optional[float],
+    steps: Optional[int] = None,
+    layout: Any = None,
+) -> dict[int, dict]:
+    from . import diffusion_batch_race
+    from .image_request_batching import batch_max
+
+    if _race_adapters_active(getattr(state, "pipe", None)):
+        # Verdicts are raced adapter-free and not keyed by adapter set: an adapted load keeps today's rules.
+        return {}
+    try:
+        found = diffusion_batch_race.lookup(
+            state, width, height, guidance, range(2, batch_max() + 1), steps = steps
+        )
+        from .diffusion_batch_quality import gate
+
+        # A win serves only where an offline G2c verdict passes for this family, card and path.
+        return {
+            k: gate(diffusion_batch_race.effective_verdict(v, k, state, layout = layout), state)
+            for k, v in found.items()
+        }
+    except Exception:  # noqa: BLE001 - no verdict: today's rules
+        return {}
+
+
+def _seeded_verdict_ok(state: Any, verdict: Optional[dict]) -> bool:
+    """Seeded rows may render at this size: bit-exact replay, or a neighbour-exact win the G2c verdict admits."""
+    from . import diffusion_batch_race
+    from .diffusion_batch_quality import path_of, seeded_quality_ok
+
+    if diffusion_batch_race.seeded_join_ok(verdict):
+        return True
+    return (
+        isinstance(verdict, dict)
+        and bool(verdict.get("promoted"))
+        and bool(verdict.get("neighbour_exact"))
+        and seeded_quality_ok(state, path_of(verdict))
+    )
 
 
 def _note_small_host_hosted_int8(pipe: Any, reason: str, *, picked: bool) -> None:
@@ -5197,6 +5377,12 @@ class DiffusionBackend:
         self._unclaimed_turns: set = set()
         self._state: Optional[_LoadState] = None
         self._loading: Optional[_LoadingState] = None
+        try:
+            # MiniMax-H3-Image's Auto batched forward looks its race verdicts up through the loaded state.
+            from .diffusion_minimax_h3_image_batch_race import register_backend
+            register_backend(self)
+        except Exception:  # noqa: BLE001 - no verdicts: the batched forward stays off unless forced
+            pass
         # Bumped on begin_load/unload so a superseded worker neither commits nor stamps progress
         self._load_token = 0
         # Includes preflight and direct loads that have no background marker.
@@ -11136,6 +11322,14 @@ class DiffusionBackend:
                                     dense_source = fetch_base if local_files_only else None,
                                 ).get("text_encoder")
                                 self._raise_if_load_cancelled(_load_token)
+                                ideogram_fp8_storage = self._ideogram4_fp8_storage(
+                                    fam,
+                                    fetch_base,
+                                    dtype,
+                                    hf_token = hf_token,
+                                    text_encoder_ready = ideogram_te is not None,
+                                    lora_active = _has_active_lora(loras),
+                                )
                                 pipe = load_ideogram4_pipeline(
                                     fetch_base,
                                     dtype,
@@ -11144,6 +11338,7 @@ class DiffusionBackend:
                                         _load_token
                                     ),
                                     text_encoder = ideogram_te,
+                                    **({"fp8_storage": True} if ideogram_fp8_storage else {}),
                                 )
                             else:
                                 pipe_kwargs = {
@@ -12594,6 +12789,20 @@ class DiffusionBackend:
                         and compile_eligible(target, is_gguf = False, family = fam, probe = False)
                         and not fp16_compile_explicit_only(target)
                     )
+                    # Unset speed that will never compile on ROCm: `eager` keeps TunableOp / MIOpen db / weight pitch.
+                    promoted = unset_speed_on_rocm(
+                        speed_mode,
+                        effective_speed,
+                        target,
+                        deferred = speed_deferred,
+                        quantized = transformer_quant_engaged is not None or comfy_compile,
+                    )
+                    if promoted != effective_speed:
+                        logger.info(
+                            "diffusion.speed: speed_mode=%s (unset, and this ROCm load does not compile)",
+                            promoted,
+                        )
+                        effective_speed = promoted
                     # Speed optims run before placement: snapshot the global backend flags for unload restore.
                     backend_flags_before = snapshot_backend_flags()
                     # Pick the attention kernel BEFORE compile: auto upgrades to cuDNN fused attention on NVIDIA (~1.18x)
@@ -12802,6 +13011,19 @@ class DiffusionBackend:
                         install_ref_preprocess(pipe, logger = logger)
                     except Exception as exc:  # noqa: BLE001 - optional: stock CPU path stays
                         logger.warning("diffusion.ref_preprocess: not installed: %s", exc)
+                    # Apple MPS: a GGUF linear keeps the weight its first forward dequantised (bit-identical).
+                    if gguf_transformer:
+                        try:
+                            from . import diffusion_gguf_dense_cache as gguf_dense_cache
+                            gguf_dense_cache.install(
+                                getattr(pipe, "transformer", None),
+                                device = getattr(target, "device", None),
+                                offloaded = plan.offload_policy != OFFLOAD_NONE
+                                or bool(split_expected),
+                                logger = logger,
+                            )
+                        except Exception as exc:  # noqa: BLE001 - optional: per-step dequant stays
+                            logger.warning("diffusion.gguf_dense_cache: not installed: %s", exc)
 
                     self._raise_if_load_cancelled(_load_token)
                     speed_offload = plan.offload_policy != OFFLOAD_NONE and not split_expected
@@ -15115,6 +15337,42 @@ class DiffusionBackend:
             return None
         return unified_memory_shortfall_message(plan, family = fam.name)
 
+    def _ideogram4_fp8_storage(
+        self,
+        fam: Any,
+        source: Any,
+        dtype: Any,
+        *,
+        hf_token: Optional[str],
+        text_encoder_ready: bool,
+        lora_active: bool,
+    ) -> bool:
+        """Whether this Ideogram 4 assembly keeps the DiTs' fp8 Linears stored; raises the host RAM refusal.
+        ``text_encoder_ready``: the hosted pre-cast encoder is already built (and counted in the host reading)."""
+        if not ideogram4_repo_is_fp8(str(source), hf_token):
+            return False
+        table = family_bf16_components_gb(fam, fam.base_repo)
+        if table is None:
+            return False
+        import torch
+
+        width = torch.empty((), dtype = dtype).element_size() / 2.0
+        to_mib = (1000.0**3) / (1024.0 * 1024.0)
+        total, available = host_ram_mib()
+        storage, refuse, reason = ideogram4_host_plan(
+            dit_bf16_mib = int(table[0] * to_mib),
+            text_encoder_mib = 0 if text_encoder_ready else int(table[1] * to_mib * width),
+            vae_mib = int(table[2] * to_mib * width),
+            host_total_mib = total,
+            host_available_mib = available,
+            lora_active = lora_active,
+            compute_width = width,
+        )
+        logger.info("diffusion.ideogram4: fp8_storage=%s (%s)", storage, reason)
+        if refuse:
+            raise RuntimeError(refuse)
+        return storage
+
     def _small_host_decision(
         self,
         source: Any,
@@ -15497,7 +15755,7 @@ class DiffusionBackend:
             model_dense_mib = estimate_safetensors_dense_mib(cached_mib)
             # Repos storing narrower weights (ideogram-4 fp8) undershoot bf16 ~2x; use the size table.
             is_narrow_base = (
-                bool(repo_id) and canonical_base(repo_id).lower() == fam.base_repo.strip().lower()
+                bool(repo_id) and _release_repo_id(repo_id).lower() == fam.base_repo.strip().lower()
             )
             if (
                 not is_narrow_base
@@ -16794,6 +17052,7 @@ class DiffusionBackend:
             applied_embeddings: Optional[diffusion_embeddings.AppliedEmbeddings] = None
             applied_shift: Optional[float] = None
             restore_vae: Optional[Callable[[], None]] = None
+            restore_vae_park: Optional[Callable[[], None]] = None
             restore_resident: Optional[Callable[[], None]] = None
             bg = None
             # Kicked from the finally below: an offloaded denoiser's placement (restore_resident) must be back first.
@@ -17294,7 +17553,9 @@ class DiffusionBackend:
 
                 # Chunks: all jobs in one forward unless batch_size caps it; OOM backoff halves a
                 # failed chunk; layered: one input per forward, as its layer stride fits one.
-                chunks = _generation_chunks(state.family, jobs, batch_size, layer_count = layer_count)
+                chunks = _generation_chunks(
+                    state.family, jobs, batch_size, layer_count = layer_count, pipe = pipe
+                )
                 # Qwen-Image-2.1 lays out a batch from one row: prompts of different text lengths render apart.
                 from .diffusion_qwenimage21 import text_length_runs
 
@@ -17341,6 +17602,9 @@ class DiffusionBackend:
                 guard_condition_pixels = 0
                 guard_reference_pixels = 0
                 guard_kv_mib = 0
+                guard_vae_park_mib = 0
+                # a VAE return that failed after the last edit: back on the card before anything prices or runs
+                vae_park.finish_pending(getattr(state.pipe, "vae", None))
 
                 try:
                     # Forward dims, not sliders: conditioned workflows size from the input image; same derivation as the compile-cache registration below.
@@ -17449,7 +17713,9 @@ class DiffusionBackend:
                     def _guard_kwargs() -> dict:
                         return dict(
                             # Not the settled snapshot: its empty_cache() is wrong per generation (re-mallocs activations).
-                            device_memory = reclaimable_snapshot_device_memory(guard_target),
+                            device_memory = vae_park.credited_memory(
+                                reclaimable_snapshot_device_memory(guard_target), guard_vae_park_mib
+                            ),
                             width = guard_width,
                             height = guard_height,
                             batch_size = guard_batch,
@@ -17498,6 +17764,19 @@ class DiffusionBackend:
                                 )
                                 if fits.action != ACTIVATION_REFUSE:
                                     extra_mib = short
+                            if short is not None and extra_mib > resident_group_mib(state.pipe):
+                                # Free the idle VAE rather than hook the resident transformer (recompiles text-to-image)
+                                guard_vae_park_mib = _edit_vae_park_credit(
+                                    pipe, state.pipe, guard_target, _guard_kwargs(), short
+                                )
+                                if guard_vae_park_mib:
+                                    restore_vae_park = vae_park.arm(
+                                        pipe, pipe.vae, guard_target.torch_device, logger
+                                    )
+                                    if restore_vae_park is None:
+                                        guard_vae_park_mib = 0
+                                    else:
+                                        extra_mib = 0
                     if (
                         extra_mib > 0
                         and guard_condition_pixels > 0
@@ -17617,6 +17896,8 @@ class DiffusionBackend:
                         device = state.device,
                         publish = _publish_preview,
                         total_steps = progress_steps,
+                        # Only while a visible page polls this render's progress for its preview.
+                        watch = "image",
                     )
 
                 # Count GPU-finished steps: under CUDA graphs or on MPS the host enqueues all steps early.
@@ -17725,7 +18006,8 @@ class DiffusionBackend:
                     ):
                         # img2img / inpaint / controlnet pipes share the denoiser: predict from this call's scheduler
                         bind_adaln_pipe(pipe)
-                        return pipe(**chunk_kwargs).images
+                        with batch_trace.denoiser_calls(pipe, _chunk_rows(chunk_kwargs)):
+                            return pipe(**chunk_kwargs).images
 
                 # Re-check an AUTO cache decision against the ACTUAL step count; explicit choices never toggle.
                 if state.cache_auto:
@@ -18227,6 +18509,13 @@ class DiffusionBackend:
                         reset_static_step_skip(static_skip_pipe, None)
                     except Exception as exc:  # noqa: BLE001
                         logger.debug("diffusion.step_skip: reset failed: %s", exc)
+                if restore_vae_park is not None:
+                    try:
+                        restore_vae_park()
+                    except Exception as exc:  # noqa: BLE001 - the decode wrapper already brought it back
+                        logger.warning(
+                            "diffusion.memory: VAE return after the edit failed: %s", exc
+                        )
                 if restore_vae is not None:
                     restore_vae()
                 end_cfg_render(getattr(state, "pipe", None))
@@ -18290,54 +18579,254 @@ class DiffusionBackend:
         return prompt_key, private
 
     def request_batching(self) -> Optional[dict[str, str]]:
-        """``mode`` (``any`` / ``compiled_sizes`` / ``serial``) and reason for status; None when nothing is loaded."""
+        """``mode`` (``any`` / ``compiled_sizes`` / ``measured`` / ``serial``) and reason for status; None when nothing
+        is loaded. ``measured``: today's rule is serial, but an idle race measured a batch size that wins on this load
+        (diffusion_batch_race), so requests share a call at the winning sizes only."""
         state = self._state
         if state is None:
             return None
-        scaled = _per_call_activation_scale(state)
-        if scaled is not None:
-            # Per-tensor activation scale from the call's amax: one prompt would set every member's quantization.
-            return {
-                "mode": "serial",
-                "reason": f"per-tensor dynamic activation scales ({scaled}): one request would set every batch "
-                "member's quantization, so concurrent requests render one at a time",
-            }
-        if not _denoiser_streams_from_host(state):
-            # Measured (A100 / RTX PRO 6000, batch 4): resident 0.81x-1.19x of serial, streamed 1.47x-3.35x.
-            return {
-                "mode": "serial",
-                "reason": "resident weights: a shared call is no faster than one request at a time, so "
-                "concurrent requests render one at a time",
-            }
-        if getattr(state, "cuda_graphs", ()):
-            # A new batch size recaptures graphs inside the slot and an OOM split drops them; batching measured no faster.
-            return {
-                "mode": "serial",
-                "reason": "CUDA graphs replay one batch size; concurrent requests render one at a time",
-            }
-        if "compiled" in (state.speed_optims or ()) and compiled_shapes_are_static(
-            state.pipe, state.speed_mode
-        ):
-            return {
-                "mode": "compiled_sizes",
-                "reason": "static compile: concurrent requests share a call only at batch sizes already compiled",
-            }
-        return {
-            "mode": "any",
-            "reason": "concurrent requests with the same settings share one call",
-        }
+        from .diffusion_batch_adapters import batched_forward
 
-    def coalesce_batch_sizes(self, width: int, height: int) -> Optional[frozenset]:
-        """Allowed batch sizes at this shape: None = any, empty = none; static compile offers only already-compiled sizes."""
+        if not batched_forward(getattr(state, "family", None), getattr(state, "pipe", None)):
+            return {
+                "mode": "serial",
+                "reason": "this family's pipeline renders one image per forward, so concurrent requests render one "
+                "at a time",
+            }
+        if not getattr(state, "cache_auto", False) and _step_cache_couples_rows(state, None):
+            return {
+                "mode": "serial",
+                "reason": "the step cache (FBCache) decides skips from the whole call, so one request would decide "
+                "another's; concurrent requests render one at a time",
+            }
+        policy = _default_request_batching(state)
+        if policy["mode"] == "serial" and policy.get("measurable"):
+            from . import diffusion_batch_race
+            from .diffusion_batch_quality import any_quality_ok
+            if diffusion_batch_race.any_promoted(state) and any_quality_ok(state):
+                policy = {
+                    "mode": "measured",
+                    "reason": "an idle race on this card measured a faster shared call: concurrent requests share "
+                    "one call at the measured batch sizes and shapes only",
+                }
+        policy.pop("measurable", None)
+        return policy
+
+    def coalesce_batch_sizes(
+        self,
+        width: int,
+        height: int,
+        guidance: Optional[float] = None,
+        steps: Optional[int] = None,
+        layout: Any = None,
+    ) -> Optional[frozenset]:
+        """Allowed batch sizes at this shape: None = any, empty = none; static compile offers only already-compiled sizes.
+        A race verdict at this shape refines it: a measured loser is dropped, a measured winner is offered. ``layout``:
+        the request's prompt layout key (coalesce_plan), which a verdict won by graph replay must match."""
         policy = self.request_batching()
         state = self._state
         if policy is None or policy["mode"] == "serial":
             return frozenset()
+        if _step_cache_couples_rows(state, steps):
+            # An AUTO cache engages FBCache at this step count: its skip decision would couple the rows.
+            return frozenset()
+        measured = _measured_sizes(state, width, height, guidance, steps, layout)
+        winners = frozenset(k for k, v in measured.items() if v.get("promoted"))
+        # A win the quality gate holds back (no G2c PASS) is not a loss: it keeps today's rule for its size, and only
+        # a measured speed loss takes a size away from the default policy.
+        losers = frozenset(
+            k for k, v in measured.items() if not v.get("promoted") and not v.get("quality_gate")
+        )
+        if policy["mode"] == "measured":
+            return winners
         if policy["mode"] == "any":
-            return None
+            if not losers:
+                return None
+            from .image_request_batching import batch_max
+            return frozenset(range(2, batch_max() + 1)) - losers
         dims = (int(width), int(height))
         shapes = getattr(state.compile_cache_ctx, "shapes", None) or ()
-        return frozenset(int(shape[2]) for shape in list(shapes) if tuple(shape[:2]) == dims)
+        compiled = frozenset(int(shape[2]) for shape in list(shapes) if tuple(shape[:2]) == dims)
+        return compiled - losers
+
+    def coalesce_seeded_ok(
+        self,
+        width: Any,
+        height: Any,
+        guidance: Optional[float],
+        images: int,
+        steps: Optional[int] = None,
+        layout: Any = None,
+    ) -> bool:
+        """Whether an explicitly seeded request may share a call: the measured path at this shape is neighbour-exact
+        and replays a member bit for bit (diffusion_batch_race.seeded_join_ok) at every size it could join, or is
+        neighbour-exact on a card and path whose stored G2c verdict admits seeded rows (``seeded``). A load that
+        still admits unmeasured sizes (policy ``any``) can fire at one of them, so every admitted size needs a verdict."""
+        state = self._state
+        if state is None:
+            return False
+        from .image_request_batching import batch_max
+
+        admitted = self.coalesce_batch_sizes(width, height, guidance, steps, layout)
+        sizes = set(range(2, batch_max() + 1)) if admitted is None else set(admitted)
+        sizes = {k for k in sizes if k > int(images or 1)}
+        if not sizes:
+            return False
+        measured = _measured_sizes(state, width, height, guidance, steps, layout)
+        return all(_seeded_verdict_ok(state, measured.get(k)) for k in sizes)
+
+    def coalesce_seeded_sizes(
+        self,
+        width: Any,
+        height: Any,
+        guidance: Optional[float],
+        images: int,
+        steps: Optional[int] = None,
+        layout: Any = None,
+    ) -> frozenset:
+        """Call sizes a seeded request may render at (same per-size rule as coalesce_seeded_ok)."""
+        state = self._state
+        if state is None:
+            return frozenset()
+        from .image_request_batching import batch_max
+
+        admitted = self.coalesce_batch_sizes(width, height, guidance, steps, layout)
+        sizes = set(range(2, batch_max() + 1)) if admitted is None else set(admitted)
+        sizes = {k for k in sizes if k > int(images or 1)}
+        if not sizes:
+            return frozenset()
+        measured = _measured_sizes(state, width, height, guidance, steps, layout)
+        return frozenset(k for k in sizes if _seeded_verdict_ok(state, measured.get(k)))
+
+    def batch_race(
+        self,
+        *,
+        width: int,
+        height: int,
+        steps: Optional[int] = None,
+        guidance: Optional[float] = None,
+        sizes: Optional[tuple] = None,
+        repeats: int = 5,
+        accuracy: bool = True,
+    ) -> dict:
+        """Race serial against batched on this idle engine and persist the verdicts (an explicit warm-up; never runs
+        while a request holds or waits for the slot)."""
+        from . import diffusion_batch_race
+        from .image_request_batching import collecting
+
+        if sizes is None:
+            sizes = diffusion_batch_race.RACE_SIZES
+        state = self._state
+        if state is None:
+            raise diffusion_batch_race.RaceRefused("no image model is loaded")
+        load_token = self._load_token
+
+        def idle() -> bool:
+            with self._generation_cancel_lock:
+                waiting = bool(self._queued_generate_cancels) or bool(
+                    getattr(self, "_generate_riders", {})
+                )
+            return (
+                self._state is state
+                and self._load_token == load_token
+                and not waiting
+                and not self._slot_turns
+                and self.generation_holder() is None
+                and not collecting()
+            )
+
+        from .diffusion_batch_adapters import batched_forward
+
+        h3_image = (
+            getattr(getattr(state, "family", None), "name", None) == MINIMAX_H3_IMAGE_FAMILY_NAME
+        )
+        if not h3_image and not batched_forward(
+            getattr(state, "family", None), getattr(state, "pipe", None)
+        ):
+            raise diffusion_batch_race.RaceRefused(
+                "this family's pipeline renders one image per forward"
+            )
+        if getattr(state, "speed_deferred", False):
+            # The deferred profile engages on a load's third render: inside the race it would install graphs after
+            # the race snapshotted its handles (graph timings recorded as eager, no eager arm, batch graphs kept).
+            raise diffusion_batch_race.RaceRefused(
+                "this load's speed profile is still deferred (it engages on the third image); render a few images, "
+                "then race"
+            )
+        if _race_adapters_active(getattr(state, "pipe", None)):
+            # The race renders without loras, which generate() reads as none: it would unload or zero the adapters (or,
+            # baked under streamed graphs, refuse mid-race), and verdicts are not keyed by adapter set.
+            raise diffusion_batch_race.RaceRefused(
+                "this load has active LoRA adapters; race an adapter-free load"
+            )
+        if h3_image:
+            # Its requests never share a call; the race decides whether ONE k-image call runs its rows as one
+            # batched forward or batch 1 each (diffusion_minimax_h3_image_batch_race).
+            from . import diffusion_minimax_h3_image_batch_race as h3_race
+            from .diffusion_minimax_h3_image import H3_IMAGE_STEPS
+            return h3_race.run_race(
+                self.generate,
+                state,
+                idle = idle,
+                width = width,
+                height = height,
+                steps = H3_IMAGE_STEPS if steps is None else int(steps),
+                guidance = guidance,
+                sizes = sizes,
+                repeats = repeats,
+                accuracy = accuracy,
+            )
+        if _step_cache_couples_rows(state, steps):
+            raise diffusion_batch_race.RaceRefused(
+                "FBCache runs at this step count; its batch-wide skip decision couples the rows"
+            )
+        policy = _default_request_batching(state)
+        if policy["mode"] == "serial" and not policy.get("measurable"):
+            raise diffusion_batch_race.RaceRefused(policy["reason"])
+        allowed = None
+        # From the load's compile state, not the policy mode: resident and graphed loads answer serial before it.
+        if "compiled" in (state.speed_optims or ()) and compiled_shapes_are_static(
+            state.pipe, state.speed_mode
+        ):
+            dims = (int(width), int(height))
+            shapes = getattr(state.compile_cache_ctx, "shapes", None) or ()
+            compiled = {int(shape[2]) for shape in list(shapes) if tuple(shape[:2]) == dims}
+            allowed = compiled.__contains__
+        # The race prompts' layout key: a verdict won by graph replay holds only for requests in the same layout.
+        layout = None
+        try:
+            keys = [
+                coalesce_prompt_key(state.family, state.pipe, p)
+                for p in diffusion_batch_race.RACE_PROMPTS[: max([2, *(int(k) for k in sizes)])]
+            ]
+            if keys and keys[0] is not None and all(k == keys[0] for k in keys):
+                layout = keys[0]
+        except Exception:  # noqa: BLE001 - unknown layout: a graphed verdict then admits nothing
+            layout = None
+        report = diffusion_batch_race.run_race(
+            self.generate,
+            state,
+            idle = idle,
+            width = width,
+            height = height,
+            steps = steps,
+            guidance = guidance,
+            sizes = sizes,
+            repeats = repeats,
+            accuracy = accuracy,
+            allowed_sizes = allowed,
+            layout = layout,
+        )
+        from .diffusion_batch_quality import gate
+
+        # The persisted verdict is the speed race's; whether a win serves also needs a passing G2c verdict.
+        for verdict in (report.get("sizes") or {}).values():
+            if isinstance(verdict, dict) and verdict.get("promoted"):
+                gated = gate(verdict, state)
+                verdict["serves"] = bool(gated.get("promoted"))
+                if gated.get("quality_gate"):
+                    verdict["quality_gate"] = gated["quality_gate"]
+        return report
 
     @contextmanager
     def generation_rider(self, cancel: threading.Event):
@@ -18775,6 +19264,7 @@ class DiffusionBackend:
                 or getattr(state, "cuda_graphs", ())
             ),
             "request_batching": self.request_batching(),
+            "batch_trace": _batch_trace_snapshot(),
             "cfg_batch": cfg_batch_status(state.pipe),
             "zimage_cfg_split": zimage_cfg_split_status(state.pipe),
             "resolved": resolved,
