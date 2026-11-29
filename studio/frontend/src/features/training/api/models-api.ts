@@ -52,6 +52,18 @@ interface BackendTrainingDefaults {
   dpo_loss_type?: string;
   rpo_alpha?: number;
   max_prompt_length?: number | null;
+  grpo_num_generations?: number;
+  grpo_max_completion_length?: number | null;
+  grpo_beta?: number;
+  grpo_temperature?: number;
+  grpo_epsilon?: number;
+  grpo_num_iterations?: number;
+  grpo_loss_type?: string;
+  grpo_reward_funcs?: string[];
+  grpo_use_vllm?: boolean;
+  grpo_kl_early_stop_threshold?: number;
+  grpo_kl_early_stop_patience?: number;
+  grpo_stop_strings?: string[];
 }
 
 interface BackendLoraDefaults {

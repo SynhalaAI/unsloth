@@ -58,6 +58,18 @@ export type ModelDefaultsPatch = Partial<
       | "dpoLossType"
       | "rpoAlpha"
       | "maxPromptLength"
+      | "grpoNumGenerations"
+      | "grpoMaxCompletionLength"
+      | "grpoBeta"
+      | "grpoTemperature"
+      | "grpoEpsilon"
+      | "grpoNumIterations"
+      | "grpoLossType"
+      | "grpoRewardFuncs"
+      | "grpoUseVllm"
+      | "grpoKlEarlyStopThreshold"
+      | "grpoKlEarlyStopPatience"
+      | "grpoStopStrings"
     >
   >;
 

@@ -141,8 +141,13 @@ export function serializeConfigToYaml(
     training_method: state.preferenceTrainingMethod.toUpperCase(),
     ...(state.preferenceTrainingMethod !== "sft"
       ? {
-          dpo_beta: state.dpoBeta,
           max_prompt_length: state.maxPromptLength,
+        }
+      : {}),
+    ...(state.preferenceTrainingMethod !== "sft" &&
+    state.preferenceTrainingMethod !== "grpo"
+      ? {
+          dpo_beta: state.dpoBeta,
         }
       : {}),
     ...(state.preferenceTrainingMethod === "cpo"
@@ -152,6 +157,22 @@ export function serializeConfigToYaml(
       ? {
           dpo_loss_type: state.dpoLossType,
           rpo_alpha: state.rpoAlpha,
+        }
+      : {}),
+    ...(state.preferenceTrainingMethod === "grpo"
+      ? {
+          grpo_num_generations: state.grpoNumGenerations,
+          grpo_max_completion_length: state.grpoMaxCompletionLength,
+          grpo_beta: state.grpoBeta,
+          grpo_temperature: state.grpoTemperature,
+          grpo_epsilon: state.grpoEpsilon,
+          grpo_num_iterations: state.grpoNumIterations,
+          grpo_loss_type: state.grpoLossType,
+          grpo_reward_funcs: state.grpoRewardFuncs,
+          grpo_use_vllm: state.grpoUseVllm,
+          grpo_kl_early_stop_threshold: state.grpoKlEarlyStopThreshold,
+          grpo_kl_early_stop_patience: state.grpoKlEarlyStopPatience,
+          grpo_stop_strings: state.grpoStopStrings,
         }
       : {}),
   };

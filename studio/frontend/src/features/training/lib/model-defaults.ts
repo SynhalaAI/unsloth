@@ -262,6 +262,92 @@ export function mapBackendModelConfigToTrainingPatch(
     );
   }
 
+  const grpoNumGenerations = toNumber(training?.grpo_num_generations);
+  if (grpoNumGenerations !== undefined) {
+    patch.grpoNumGenerations = Math.min(64, Math.max(2, Math.floor(grpoNumGenerations)));
+  }
+  const grpoMaxCompletionLength = toNumber(training?.grpo_max_completion_length);
+  if (grpoMaxCompletionLength !== undefined) {
+    patch.grpoMaxCompletionLength = Math.min(
+      MAX_PROMPT_LENGTH,
+      Math.max(16, Math.floor(grpoMaxCompletionLength)),
+    );
+  }
+  const grpoBeta = toNumber(training?.grpo_beta);
+  if (grpoBeta !== undefined) {
+    patch.grpoBeta = Math.min(2, Math.max(0, grpoBeta));
+  }
+  const grpoTemperature = toNumber(training?.grpo_temperature);
+  if (grpoTemperature !== undefined) {
+    patch.grpoTemperature = Math.min(2, Math.max(0.01, grpoTemperature));
+  }
+  const grpoEpsilon = toNumber(training?.grpo_epsilon);
+  if (grpoEpsilon !== undefined) {
+    patch.grpoEpsilon = Math.min(1, Math.max(0.01, grpoEpsilon));
+  }
+  const grpoNumIterations = toNumber(training?.grpo_num_iterations);
+  if (grpoNumIterations !== undefined) {
+    patch.grpoNumIterations = Math.min(16, Math.max(1, Math.floor(grpoNumIterations)));
+  }
+  const rawGrpoLossType =
+    typeof training?.grpo_loss_type === "string"
+      ? training.grpo_loss_type.trim().toLowerCase()
+      : "";
+  if (
+    rawGrpoLossType === "grpo" ||
+    rawGrpoLossType === "bnpo" ||
+    rawGrpoLossType === "dr_grpo" ||
+    rawGrpoLossType === "dapo"
+  ) {
+    patch.grpoLossType = rawGrpoLossType;
+  }
+  if (Array.isArray(training?.grpo_reward_funcs)) {
+    const validRewards = training.grpo_reward_funcs.filter(
+      (
+        item,
+      ): item is
+        | "answer_match"
+        | "answer_format"
+        | "reasoning_format"
+        | "conciseness" =>
+        item === "answer_match" ||
+        item === "answer_format" ||
+        item === "reasoning_format" ||
+        item === "conciseness",
+    );
+    if (validRewards.length > 0) {
+      patch.grpoRewardFuncs = validRewards;
+    }
+  }
+  const grpoUseVllm = toBoolean(training?.grpo_use_vllm);
+  if (grpoUseVllm !== undefined) {
+    patch.grpoUseVllm = grpoUseVllm;
+  }
+  const grpoKlEarlyStopThreshold = toNumber(
+    training?.grpo_kl_early_stop_threshold,
+  );
+  if (grpoKlEarlyStopThreshold !== undefined) {
+    patch.grpoKlEarlyStopThreshold = Math.min(
+      100,
+      Math.max(0, grpoKlEarlyStopThreshold),
+    );
+  }
+  const grpoKlEarlyStopPatience = toNumber(
+    training?.grpo_kl_early_stop_patience,
+  );
+  if (grpoKlEarlyStopPatience !== undefined) {
+    patch.grpoKlEarlyStopPatience = Math.min(
+      50,
+      Math.max(1, Math.floor(grpoKlEarlyStopPatience)),
+    );
+  }
+  if (Array.isArray(training?.grpo_stop_strings)) {
+    patch.grpoStopStrings = training.grpo_stop_strings
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
   const gradientCheckpointing = toGradientCheckpointing(
     training?.gradient_checkpointing,
   );
