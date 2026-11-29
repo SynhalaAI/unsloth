@@ -650,3 +650,108 @@ def test_a_live_unit_allocates_nothing_while_a_capture_records(monkeypatch):
     key = g8._cut_key(28672, 5376, torch.float32, torch.bfloat16, False)
     monkeypatch.setitem(g8._CUT_PLAN, 0, {key: {4160: 0}})
     assert g8._live_unit(0, key, 2112) is False
+
+
+def test_low_driver_free_memory_backs_off_instead_of_requeueing_every_render(monkeypatch):
+    """Low driver-free memory: the step check is retried a few times and logged once, not every render."""
+    s = _Studio(monkeypatch, "ada_droop", {})
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (1 << 20, 48 << 30))
+    lines: list = []
+    log = types.SimpleNamespace(
+        info = lambda msg, *a: lines.append(msg % a), debug = lambda *a, **k: None
+    )
+    queued: list = []
+    real = g8._queue_step
+
+    def spy(index, logger, *a, **k):
+        got = real(index, log, *a, **k)
+        queued.append(got)
+        return got
+
+    monkeypatch.setattr(g8, "_queue_step", spy)
+    s.load()
+    cutlass = []
+    for _ in range(6):
+        cutlass.append(s.render()["cutlass"])
+        s.idle()
+    queue_lines = [x for x in lines if "runs after this image" in x]
+    skip_lines = [x for x in lines if "not enough free memory" in x]
+    assert len(queue_lines) <= 1, queue_lines
+    assert len(skip_lines) <= 1, skip_lines
+    assert sum(1 for q in queued if q) <= g8._STEP_LOWMEM_TRIES, queued
+    assert s.sim.rounds == 0  # never timed: no verdict, the race winners stand
+    assert 0 not in g8._CUT_STEP
+    assert cutlass[-1] > 0 and cutlass[-1] == max(cutlass[1:])  # CUTLASS winners keep serving
+
+
+def test_this_suite_imports_its_own_tree():
+    import os
+    here = os.path.realpath(os.path.join(os.path.dirname(__file__), ".."))
+    for module in (g8, cut, defer):
+        assert os.path.realpath(module.__file__).startswith(here + os.sep), module.__file__
+
+
+_K_A = (7168, 5376, "torch.float32", "torch.float32", False)
+_K_B = (5376, 7168, "torch.float32", "torch.float32", False)
+_K_C = (3072, 3072, "torch.float32", "torch.float32", False)
+
+
+def _veto_disk(monkeypatch):
+    disk: dict = {}
+    monkeypatch.setattr(g8, "_cut_cache_read", lambda: json.loads(json.dumps(disk.get("t", {}))))
+    monkeypatch.setattr(g8, "_cut_cache_write", lambda table: disk.__setitem__("t", table))
+    g8._CUT_CKEY[0] = "card"
+    return disk
+
+
+def test_a_vetoed_workload_does_not_veto_another_workload_sharing_a_shape(monkeypatch):
+    """Another model's step veto does not apply to a different workload sharing shape A."""
+    _veto_disk(monkeypatch)
+    mix_a = [(_K_A, 4096, 0, 150), (_K_B, 4096, 1, 50)]
+    g8._step_store(0, mix_a, g8._step_sig(mix_a), {"keep": False, "ratio": 1.08})
+    g8._CUT_PLAN[0] = {_K_A: {4096: 0}, _K_C: {4096: 2}}
+    assert g8._step_apply(0, None) == 0
+    assert g8._CUT_PLAN[0][_K_A][4096] == 0
+
+
+def test_a_vetoed_workload_whose_tiles_moved_is_not_applied(monkeypatch):
+    """The same shapes, but one of them races to another tile since: a different step, so no stored veto."""
+    _veto_disk(monkeypatch)
+    mix_a = [(_K_A, 4096, 0, 150), (_K_B, 4096, 1, 50)]
+    g8._step_store(0, mix_a, g8._step_sig(mix_a), {"keep": False, "ratio": 1.08})
+    g8._CUT_PLAN[0] = {_K_A: {4096: 0}, _K_B: {4096: 2}}
+    assert g8._step_apply(0, None) == 0
+    assert g8._CUT_PLAN[0] == {_K_A: {4096: 0}, _K_B: {4096: 2}}
+
+
+def test_the_same_vetoed_workload_is_sent_back_at_load(monkeypatch):
+    _veto_disk(monkeypatch)
+    mix_a = [(_K_A, 4096, 0, 150), (_K_B, 4096, 1, 50)]
+    g8._step_store(0, mix_a, g8._step_sig(mix_a), {"keep": False, "ratio": 1.08})
+    g8._CUT_PLAN[0] = {_K_A: {4096: 0}, _K_B: {4096: 1}}
+    assert g8._step_apply(0, None) == 2
+    assert g8._CUT_PLAN[0] == {}
+
+
+def test_a_vetoed_workload_with_a_triton_shape_is_sent_back_at_load(monkeypatch):
+    """A Triton-won shape (no plan entry) still counts toward the workload match."""
+    _veto_disk(monkeypatch)
+    mix_a = [(_K_A, 4096, 0, 150), (_K_B, 4096, None, 50)]
+    g8._step_store(0, mix_a, g8._step_sig(mix_a), {"keep": False, "ratio": 1.08})
+    g8._CUT_PLAN[0] = {_K_A: {4096: 0}}
+    g8._CUT_DONE[0] = {_K_A, _K_B}
+    assert g8._step_apply(0, None) == 1
+    assert g8._CUT_PLAN[0] == {}
+    # a load that never raced shape B is another workload
+    g8._CUT_PLAN[0] = {_K_A: {4096: 0}}
+    g8._CUT_DONE[0] = {_K_A}
+    assert g8._step_apply(0, None) == 0
+
+
+def test_other_call_proportions_are_another_workload():
+    """Reversed call proportions are a different workload."""
+    a = [(_K_A, 4096, 0, 150), (_K_B, 4096, 1, 50)]
+    b = [(_K_A, 4096, 0, 50), (_K_B, 4096, 1, 150)]
+    assert g8._step_sig(a) != g8._step_sig(b)
+    # one more render of the same step (counts double) is the same workload
+    assert g8._step_sig(a) == g8._step_sig([(k_, r, t, c * 2) for k_, r, t, c in a])

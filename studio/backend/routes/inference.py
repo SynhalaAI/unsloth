@@ -31473,14 +31473,6 @@ async def _finish_external_compaction(
             if plan.summary
             else 0
         )
-        chunks = cloud_compaction.summary_chunks(
-            plan.to_summarise,
-            estimate_message_tokens_without_unpriced_media,
-            # Room for the instructions, the summary so far and the reply.
-            max(1_000, room - 2 * reply_tokens - max(0, carried - reply_tokens) - 1_000)
-            if room
-            else None,
-        )
         summary = plan.summary
 
         async def _summarise(request: list[dict], limit: int, first_line_timeout: float) -> str:
@@ -31506,6 +31498,14 @@ async def _finish_external_compaction(
             )
 
         try:
+            chunks = cloud_compaction.summary_chunks(
+                plan.to_summarise,
+                estimate_message_tokens_without_unpriced_media,
+                # Room for the instructions, the summary so far and the reply.
+                max(1_000, room - 2 * reply_tokens - max(0, carried - reply_tokens) - 1_000)
+                if room
+                else None,
+            )
             for index, chunk in enumerate(chunks):
                 request = cloud_compaction.summary_request_messages(summary, chunk)
                 request_tokens = sum(
@@ -53559,6 +53559,13 @@ def _live_preview_kwarg(generate: Any, requested: Optional[bool]) -> dict:
     return {}
 
 
+def _default_sampler_call(generate_kwargs: dict) -> bool:
+    """Whether a call runs the load's default sampler and schedule (what the batch race measured)."""
+    return generate_kwargs.get("sampler") in (None, "default") and generate_kwargs.get(
+        "schedule_type"
+    ) in (None, "automatic")
+
+
 def _sampler_kwargs(generate: Any, sampler: Optional[str], schedule_type: Optional[str]) -> dict:
     """``sampler`` / ``schedule_type`` for an engine whose generate() takes them (diffusers only).
 
@@ -57042,7 +57049,12 @@ async def _coalesced_image_generate(
     seeded_steps = seeded_of is not None and _callable_takes(seeded_of, "steps")
     seeded_layout = seeded_of is not None and _callable_takes(seeded_of, "layout")
 
+    # The race renders with the load's default sampler and schedule; its seeded verdict says nothing about another.
+    seeded_default_sampler = _default_sampler_call(generate_kwargs)
+
     def seeded_sizes() -> frozenset:
+        if not seeded_default_sampler:
+            return frozenset()
         try:
             return frozenset(
                 seeded_sizes_of(
@@ -57061,7 +57073,7 @@ async def _coalesced_image_generate(
     def seeded_ok() -> bool:
         if seeded_sizes_of is not None:
             return bool(seeded_sizes())
-        if seeded_of is None:
+        if seeded_of is None or not seeded_default_sampler:
             return False
         try:
             return bool(
