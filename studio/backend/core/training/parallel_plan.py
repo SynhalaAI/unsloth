@@ -66,16 +66,26 @@ class ParallelPlanError(ValueError):
 
 def _core_file(*parts: str) -> Optional[str]:
     """Found without importing unsloth (that patches torch)."""
-    try:
-        spec = importlib.util.find_spec("unsloth")
-    except (ImportError, ValueError):
-        return None
-    if spec is None or not spec.submodule_search_locations:
-        return None
-    for root in spec.submodule_search_locations:
-        path = os.path.join(root, *parts)
-        if os.path.isfile(path):
-            return path
+    for retry in (False, True):
+        if retry:
+            importlib.invalidate_caches()
+        try:
+            spec = importlib.util.find_spec("unsloth")
+        except (ImportError, ValueError):
+            spec = None
+        if spec is not None and spec.submodule_search_locations:
+            for root in spec.submodule_search_locations:
+                path = os.path.join(root, *parts)
+                if os.path.isfile(path):
+                    return path
+    # Local/editable Studio checkout fallback (e.g. Kaggle/Colab first install before restart):
+    # parallel_plan.py lives at <repo>/studio/backend/core/training/parallel_plan.py.
+    repo_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    )
+    fallback = os.path.join(repo_root, "unsloth", *parts)
+    if os.path.isfile(fallback):
+        return fallback
     return None
 
 
@@ -98,7 +108,9 @@ def _core_module(name: str):
         except Exception:  # noqa: BLE001 -- an unreadable module only narrows what Studio offers
             sys.modules.pop(f"_studio_unsloth_{name}", None)
             module = None
-    _CORE_MODULES[name] = module
+    # Do not permanently cache None: a fresh editable install may become visible after startup.
+    if module is not None:
+        _CORE_MODULES[name] = module
     return module
 
 
