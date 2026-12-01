@@ -32,6 +32,11 @@ export const DPO_LOSS_TYPE_OPTIONS: ReadonlyArray<{
     label: "Hinge",
     hint: "Margin-based loss; stops pushing pairs once the gap passes 1/β, limiting overfitting on noisy labels.",
   },
+  {
+    value: "apo_zero",
+    label: "APO-Zero",
+    hint: "Anchored Preference Optimization; explicitly pushes chosen likelihood up and rejected likelihood down.",
+  },
 ];
 
 export function formatDpoLossTypeLabel(value: string | undefined): string {
@@ -40,6 +45,8 @@ export function formatDpoLossTypeLabel(value: string | undefined): string {
       return "IPO";
     case "hinge":
       return "Hinge";
+    case "apo_zero":
+      return "APO-Zero";
     default:
       return "Sigmoid";
   }
@@ -128,6 +135,10 @@ export function DpoPreferenceParams({
               <span>
                 <strong>Hinge:</strong> Stops pushing pairs once the margin
                 exceeds 1/β, reducing overfitting on noisy pairs.
+              </span>
+              <span>
+                <strong>APO-Zero:</strong> Anchored Preference Optimization;
+                pushes chosen likelihood up and rejected likelihood down.
               </span>
             </div>
           }

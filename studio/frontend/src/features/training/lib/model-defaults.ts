@@ -246,7 +246,8 @@ export function mapBackendModelConfigToTrainingPatch(
   if (
     rawDpoLossType === "sigmoid" ||
     rawDpoLossType === "ipo" ||
-    rawDpoLossType === "hinge"
+    rawDpoLossType === "hinge" ||
+    rawDpoLossType === "apo_zero"
   ) {
     patch.dpoLossType = rawDpoLossType;
   }

@@ -806,6 +806,17 @@ def test_dpo_config_maps_loss_type_and_rpo_alpha_on_modern_trl(monkeypatch):
     assert hinge_only_trainer.args.loss_type == ["hinge"]
     assert hinge_only_trainer.args.loss_weights is None
 
+    apo_zero_trainer = pt.setup_preference_trainer(
+        "DPO",
+        model = FakeModel(max_seq_length = 2048),
+        processing_class = FakeTokenizer(),
+        train_dataset = FakeDataset(PREFERENCE_ROWS),
+        dpo_loss_type = "apo_zero",
+        rpo_alpha = 0.0,
+    )
+    assert apo_zero_trainer.args.loss_type == ["apo_zero"]
+    assert apo_zero_trainer.args.loss_weights is None
+
 
 def test_dpo_config_rejects_invalid_loss_type_or_unsupported_rpo_alpha(monkeypatch):
     with pytest.raises(ValueError, match = "Unknown DPO loss type"):

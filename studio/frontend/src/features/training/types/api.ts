@@ -22,7 +22,7 @@ export interface TrainingStartRequest {
   training_method?: "SFT" | "DPO" | "ORPO" | "CPO" | "GRPO";
   dpo_beta?: number;
   cpo_alpha?: number;
-  dpo_loss_type?: "sigmoid" | "ipo" | "hinge";
+  dpo_loss_type?: "sigmoid" | "ipo" | "hinge" | "apo_zero";
   rpo_alpha?: number;
   max_prompt_length?: number | null;
   grpo_num_generations?: number;

@@ -23,7 +23,7 @@ from loggers import get_logger
 logger = get_logger(__name__)
 
 PREFERENCE_METHODS = ("DPO", "ORPO", "CPO")
-DPO_LOSS_TYPES = ("sigmoid", "ipo", "hinge")
+DPO_LOSS_TYPES = ("sigmoid", "ipo", "hinge", "apo_zero")
 
 # SFTConfig takes these; the preference configs do not. Anything else is filtered against the
 # target config's own dataclass fields, because TRL keeps moving knobs between releases.

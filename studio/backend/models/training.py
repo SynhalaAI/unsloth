@@ -254,9 +254,9 @@ class TrainingStartRequest(BaseModel):
         le = 10.0,
         description = "Weight factor for CPO loss",
     )
-    dpo_loss_type: Literal["sigmoid", "ipo", "hinge"] = Field(
+    dpo_loss_type: Literal["sigmoid", "ipo", "hinge", "apo_zero"] = Field(
         "sigmoid",
-        description = "DPO loss objective: 'sigmoid' (standard DPO), 'ipo', or 'hinge'",
+        description = "DPO loss objective: 'sigmoid' (standard DPO), 'ipo', 'hinge', or 'apo_zero'",
     )
     rpo_alpha: float = Field(
         0.0,
