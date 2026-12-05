@@ -650,6 +650,12 @@ export const he = {
       clearDataFailed: "ניקוי נתוני האתרים נכשל. נסה שוב.",
     },
   },
+  toolApproval: {
+    sandboxed: "נשאר בארגז החול של מערכת ההפעלה. רואה רק: {paths}.",
+    sandboxedNoPaths: "נשאר בארגז החול של מערכת ההפעלה. הנתיבים שצוינו נשארים מוסתרים.",
+    readOnly: "{path} (קריאה בלבד)",
+    writable: "{path} (ניתן לכתיבה)",
+  },
   computerUse: {
     label: "שימוש במחשב",
     pill: "מחשב",
@@ -3094,6 +3100,16 @@ export const he = {
           "המיקום שבו מאוחסנים מודלים שהורדו. שנה אותו כדי לא לתפוס מקום בכונן המערכת. חל על הורדות חדשות בלבד. מודלים שכבר קיימים יישארו במיקומם הנוכחי.",
         modelsFolderKeywords:
           "models folder directory path location download downloads cache storage disk drive move relocate hugging face תיקייה מודלים הורדות אחסון דיסק",
+        projectsFolder: {
+          label: "מיקום ברירת המחדל לפרויקטים חדשים",
+          description: "המיקום שבו נוצרות סביבות העבודה של פרויקטים חדשים. פרויקטים קיימים נשארים במקומם.",
+          chooseTitle: "בחירת תיקיית פרויקטים",
+          chooseAction: "שימוש עבור פרויקטים חדשים",
+          saved: "תיקיית הפרויקטים עודכנה",
+          loadError: "לא ניתן לטעון את תיקיית הפרויקטים",
+          saveError: "לא ניתן לעדכן את תיקיית הפרויקטים",
+          keywords: "תיקיית פרויקטים projects folder directory workspace path location storage disk drive default new projects",
+        },
         futureDownloads: "הורדות חדשות בלבד",
         environmentManaged: "מנוהל על ידי משתנה הסביבה {variable}.",
         locationFree: "{free} פנוי",
@@ -4384,7 +4400,9 @@ export const he = {
       cantUseModel: "לא ניתן להשתמש במודל לאימון",
       reasonTypeMismatch: "מודל זה אינו תואם לסוג האימון שנבחר בשלב הקודם.",
       reasonEmptyId: "הזן מזהה מודל או נתיב מודל מקומי.",
-      reasonGguf: "לא ניתן להשתמש במודלי GGUF לצורך אימון.",
+      reasonGguf: "ניתן לאמן רק GGUF שכבר הורד למכשיר הזה. הורד אותו קודם בצ'אט.",
+      reasonGgufNeedsLora:
+        "אימון על GGUF מאמן LoRA על המשקלים של ה-GGUF עצמו. בחר LoRA כשיטת האימון.",
       reasonAdapter:
         "לא ניתן להשתמש בתוצרי מתאמים (Adapters) כמודלי בסיס לאימון.",
       reasonNotTrainable: "מודל מקומי זה אינו ניתן לאימון.",
@@ -4703,7 +4721,7 @@ export const he = {
       memory: "זיכרון",
       optimizer: "אופטימייזר (Optimizer)",
       optimizerTooltip:
-        "אלגוריתם אופטימיזציה. גרסאות 8-bit חוסכות שימוש בזיכרון. Fused מומלץ למודלי ראייה.",
+        "אלגוריתם אופטימיזציה. גרסאות 8-bit חוסכות שימוש בזיכרון. Fused מומלץ למודלי ראייה. Lion ו-AdEMAMix דורשים בדרך כלל קצב למידה נמוך יותר מ-AdamW.",
       optimizerTooltipMlx:
         "אלגוריתם אופטימיזציה. AdamW הוא ברירת המחדל. Lion משתמש בפחות זיכרון אך לרוב דורש קצב למידה נמוך יותר.",
       lrScheduler: "מתזמן קצב למידה (LR Scheduler)",
@@ -4712,10 +4730,17 @@ export const he = {
       optimizerOptions: {
         adamw8bit: "AdamW 8-bit",
         pagedAdamw8bit: "Paged AdamW 8-bit",
-        adamwBnb8bit: "AdamW BNB 8-bit",
+        adamwBnb8bit: "AdamW 8-bit (adamw_bnb_8bit)",
         pagedAdamw32bit: "Paged AdamW 32-bit",
         adamwTorch: "AdamW (PyTorch)",
         adamwTorchFused: "AdamW (PyTorch Fused)",
+        adamwTorch8bit: "AdamW 8-bit (torchao)",
+        adamw4bitUnsloth: "AdamW 4-bit (Unsloth)",
+        lion8bit: "Lion 8-bit",
+        pagedLion8bit: "Paged Lion 8-bit",
+        ademamix8bit: "AdEMAMix 8-bit",
+        pagedAdemamix8bit: "Paged AdEMAMix 8-bit",
+        muon: "Muon",
       },
       lrSchedulerOptions: {
         linear: "לינארי (Linear)",
@@ -4735,6 +4760,10 @@ export const he = {
         "מספר המעברים המלאים על מערך הנתונים. הגדר 0 להרצה לפי מקסימום צעדים.",
       saveSteps: "צעדים לשמירה (Save Steps)",
       saveStepsTooltip: "שמור נקודת ביקורת (Checkpoint) כל N צעדים. 0 להשבתה.",
+      keepLatestCheckpoints: "הגבלת מספר נקודות הביקורת",
+      keepLatestCheckpointsTooltip:
+        "שומר את המספר שנבחר של נקודות הביקורת האחרונות ומוחק את הישנות יותר. כבה את האפשרות כדי לשמור את כולן.",
+      checkpointLimit: "מספר נקודות הביקורת לשמירה",
       evalSteps: "צעדי הערכה (Eval Steps)",
       evalStepsTooltip:
         "חלק מסך כל צעדי האימון בין הערכות (0-1). הגדר 0 כדי להשבית הערכה. לדוגמה 0.01 = הערכה בכל 1% מהצעדים.",
@@ -4798,6 +4827,8 @@ export const he = {
         learningRatePositive: "הזן קצב למידה הגדול מאפס.",
         embeddingLearningRateRange:
           "הזן קצב למידה לשיבוצים הגדול מ-0 וקטן מ-1.",
+        cptLoraTargetRequired:
+          "בחר לפחות מודול הטלה אחד, כמו q_proj. embed_tokens ו-lm_head מתאמנים לצד LoRA, לא לבד.",
         decisionColumnsMissing:
           "מודלי החלטה צריכים את העמודות state, questions ו-gold (או answers). חסרות: {columns}.",
         decisionOwnerOnly:
@@ -5219,7 +5250,7 @@ export const he = {
       auto: "תרגום תוך כדי הקלדה",
       autoDescription: "מתחיל אוטומטית כשהמודל נטען.",
       saveHistory: "שמירת היסטוריה",
-      saveHistoryDescription: "נשמרת בדפדפן הזה בלבד.",
+      saveHistoryDescription: "נשמרת ב-Unsloth ומשותפת בכל המכשירים שלך.",
       showPrompt: "הצג פרומפט",
       showPromptDescription: "הצגת ההוראות המדויקות שנשלחות למודל.",
       keepNames: "שמירת שמות מקוריים",
@@ -5227,14 +5258,14 @@ export const he = {
         "הצגת האיות המקורי של כל שם אחריו, למשל डेविन वे (Devin Way).",
     },
     history: {
-      notSaved: "לא נשמר בהיסטוריה: האחסון של הדפדפן מלא.",
+      notSaved: "לא נשמר בהיסטוריה.",
       title: "היסטוריה",
       search: "חיפוש בהיסטוריה",
       empty: "התרגומים שלך יופיעו כאן.",
       noMatches: "אין תרגומים תואמים.",
       clearAll: "נקה הכול",
       clearTitle: "לנקות את היסטוריית התרגומים?",
-      clearDescription: "הפעולה מסירה מהדפדפן הזה את כל התרגומים השמורים.",
+      clearDescription: "פעולה זו מסירה את כל התרגומים השמורים בכל המכשירים שלך.",
       delete: "מחק תרגום",
       export: "ייצוא",
       chatRecent: "צ'אט עם תרגומים אחרונים",
@@ -5334,12 +5365,11 @@ export const he = {
       projectNone: "ללא",
       model: "מודל",
       modelLoaded: "המודל שטעון באותו רגע",
-      modelOnDevice: "במכשיר הזה",
       modelNote: "אם המודל הזה לא טעון כשהמשימה רצה, Unsloth שואל קודם.",
       modelNoteAllowed: "עובר למודל הזה רק כשאינך משתמש ב-Unsloth, ואז חוזר למה שהיה.",
-      modelEmpty: "הורד מודל ממרכז המודלים או הוסף חיבור כדי לבחור מודל אחר.",
       modelMissing: "{model} (לא במכשיר הזה)",
       modelIncompatible: "{model} (לא תומך בפלט טקסט)",
+      modelAdapter: "{model} הוא מתאם. בחרו את המודל שאליו מיזגתם או ייצאתם אותו.",
       allowLoad: "להחליף אוטומטית כשאני לא כאן",
       allowLoadHint:
         "כשמגיע זמן המשימה ולא השתמשת ב-Unsloth במשך 5 דקות, היא טוענת את המודל הזה בלי לשאול, מריצה את המשימה ואז חוזרת למודל שהיה לך. אם באותו זמן אתה משתמש ב-Unsloth או שמתבצע אימון, ההרצה מדולגת והמודל שלך נשאר כמו שהוא. כשהאפשרות כבויה, Unsloth שואל לפני הטעינה.",

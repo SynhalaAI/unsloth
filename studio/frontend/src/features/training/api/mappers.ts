@@ -319,6 +319,7 @@ export function buildTrainingStartPayload(
           upload_on_complete: config.checkpointBackup.uploadOnComplete,
         }
       : null,
+    save_total_limit: config.saveTotalLimit,
     eval_steps: config.evalSteps,
     early_stopping_patience:
       config.evalSteps > 0 && !isDecision && !isEmbedding

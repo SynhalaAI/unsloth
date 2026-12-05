@@ -22,6 +22,7 @@ import os
 import threading
 from functools import lru_cache
 from typing import Any, Callable, Optional
+from .diffusion_compiling import is_compiling as _thread_compiling
 
 CUTLASS_ENV = "UNSLOTH_DIFFUSION_INT8_CUTLASS"
 CUTLASS_LIB_ENV = "UNSLOTH_DIFFUSION_INT8_CUTLASS_LIB"
@@ -619,6 +620,33 @@ def available(index: int) -> bool:
     return bool(probed_tiles(index))
 
 
+class RaceYield(Exception):
+    """A race running under ``race_stop`` gave way: its partial timings are dropped."""
+
+
+_RACE_STOP = threading.local()
+
+
+class race_stop:
+    def __init__(self, stop: Optional[Callable[[], bool]]) -> None:
+        self.stop = stop
+        self.prev: Optional[Callable[[], bool]] = None
+
+    def __enter__(self) -> "race_stop":
+        self.prev = getattr(_RACE_STOP, "fn", None)
+        _RACE_STOP.fn = self.stop
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        _RACE_STOP.fn = self.prev
+
+
+def _race_check() -> None:
+    stop = getattr(_RACE_STOP, "fn", None)
+    if stop is not None and stop():
+        raise RaceYield()
+
+
 SUSTAINED_ENV = "UNSLOTH_DIFFUSION_INT8_CUTLASS_SUSTAINED"
 # seconds per candidate to let a power-capped card's clock settle on that kernel, then the same again timed
 _SUSTAIN_S = 0.25
@@ -652,6 +680,55 @@ def sustained_for(m: int) -> bool:
 _CLOCK_DRIFT = 0.05
 
 
+_CLOCK_PROBE_NK = 3072 * 3072
+# clock key -> True (stable) / False / None (not probed)
+_CLOCK_STABLE: dict = {}
+
+
+def _clock_key(index: Any) -> Optional[str]:
+    try:
+        from . import diffusion_int8_gemm as g8
+        ckey = g8._cut_cache_key(index)
+    except Exception:  # noqa: BLE001
+        return None
+    return f"{ckey}|clock" if ckey else None
+
+
+def clock_stable(index: Any) -> bool:
+    key = _clock_key(index)
+    if key is None:
+        return False
+    if key not in _CLOCK_STABLE:
+        try:
+            from . import diffusion_int8_gemm as g8
+            hit = g8._cut_cache_read().get(key)
+        except Exception:  # noqa: BLE001
+            hit = None
+        _CLOCK_STABLE[key] = (
+            hit["stable"] if isinstance(hit, dict) and isinstance(hit.get("stable"), bool) else None
+        )
+    return _CLOCK_STABLE[key] is True
+
+
+def _clock_note(index: Any, m: int, nk: int, drift: Optional[float]) -> None:
+    if drift is None or not (_LARGE_M <= m < _HUGE_M) or nk < _CLOCK_PROBE_NK:
+        return
+    key = _clock_key(index)
+    if key is None or _CLOCK_STABLE.get(key) is not None:
+        return
+    stable = abs(drift) <= _CLOCK_DRIFT / 2.0
+    _CLOCK_STABLE[key] = stable
+    try:
+        from . import diffusion_int8_gemm as g8
+
+        table = g8._cut_cache_read()
+        table.pop(key, None)
+        table[key] = {"stable": stable, "drift": round(float(drift), 4), "m": int(m), "nk": int(nk)}
+        g8._cut_cache_write(table)
+    except Exception:  # noqa: BLE001 - the verdict still holds for this process
+        pass
+
+
 def sustained_decides(m: int, short: dict, sustained: dict, base_name: str) -> tuple:
     try:
         drift = float(sustained[base_name]) / float(short[base_name]) - 1.0
@@ -675,20 +752,28 @@ def time_sustained_us(
     import torch
 
     start, end = torch.cuda.Event(enable_timing = True), torch.cuda.Event(enable_timing = True)
+    stoppable = getattr(_RACE_STOP, "fn", None) is not None
+    mid = torch.cuda.Event() if stoppable else None
     out = {}
     for name, fn in fns.items():
         calls, t0 = 0, time.perf_counter()
         while True:
             fn()
             torch.cuda.synchronize()
+            _race_check()
             calls += 1
             if time.perf_counter() - t0 >= settle_s and calls >= 2:
                 break
         per_call = (time.perf_counter() - t0) / calls
         n = max(2, int(measure_s / max(per_call, 1e-6)))
+        every = max(1, n // 8) if stoppable else n + 1
         start.record()
-        for _ in range(n):
+        for i in range(n):
             fn()
+            if (i + 1) % every == 0 and i + 1 < n:
+                mid.record()
+                mid.synchronize()
+                _race_check()
         end.record()
         end.synchronize()
         out[name] = start.elapsed_time(end) * 1000.0 / n
@@ -736,7 +821,15 @@ def paired_cost_us(fns: dict, base_name: str) -> dict:
     video: the CUTLASS tiles won every H3 shape alone, sustained, yet the step ran 13% slower on them (SM clock 1240 ->
     1035 MHz at the same 291 W)."""
     base = fns[base_name]
-    pairs = {name: (lambda fn = fn: (fn(), base())) for name, fn in fns.items()}
+
+    def pair(fn: Callable) -> Callable:
+        def run() -> None:
+            fn()
+            base()
+
+        return run
+
+    pairs = {name: pair(fn) for name, fn in fns.items()}
     t = time_sustained_us(pairs)
     half = t[base_name] / 2.0
     return {name: (half if name == base_name else us - half) for name, us in t.items()}
@@ -747,6 +840,10 @@ STEP_CHECK_ENV = "UNSLOTH_DIFFUSION_INT8_CUTLASS_STEP_CHECK"
 _STEP_SETTLE_S = 1.0
 _STEP_MEASURE_S = 1.0
 _STEP_PAIRS = 3
+# Device work per unit; a request waits ~2 units (two in flight).
+_STEP_UNIT_S = 0.025
+# After this many interrupted tries, a pair ignores waiting renders; short idle gaps still get a verdict.
+_STEP_YIELDS = 3
 # CUTLASS keeps its tiles unless its median round is this much slower than Triton
 _STEP_VETO = 0.01
 
@@ -771,43 +868,83 @@ def _clock_power(index: Any) -> tuple:
     return mhz, w
 
 
+class StepYield(Exception):
+    """Raised when ``stop()`` asks to yield; the partial timing is dropped."""
+
+
 def time_round_us(
     fn: Callable,
     index: Any = None,
     settle_s: float = _STEP_SETTLE_S,
     measure_s: float = _STEP_MEASURE_S,
+    stop: Optional[Callable[[], bool]] = None,
 ) -> dict:
     """``{"us", "mhz", "w"}`` per round of ``fn`` (one step's int8 GEMMs), ``settle_s`` untimed then ~``measure_s`` timed.
 
     Per-shape races (0.25 s) miss power-cap droop: RTX 6000 Ada, MiniMax-H3-Image 2048^2, tiles won every race yet the
     render ran 8% slower (SM 1480 -> 1340 MHz)."""
+    import collections
     import time
 
     import torch
 
+    parts = list(getattr(fn, "parts", None) or (fn,))
+    marks: collections.deque = collections.deque()
+    unit = [1]
+    since = [0]
+    mhz, w = [], []
+    sample = [None, 0.0]
+
+    def submit(part: Callable) -> None:
+        part()
+        since[0] += 1
+        if since[0] < unit[0]:
+            return
+        since[0] = 0
+        ev = torch.cuda.Event()
+        ev.record()
+        marks.append(ev)
+        if len(marks) < 2:
+            return
+        marks.popleft().synchronize()
+        if sample[0] is not None and time.perf_counter() - sample[1] >= 0.02:
+            sample[1] = time.perf_counter()
+            c, p = _clock_power(index)
+            if c is not None:
+                mhz.append(c)
+            if p is not None:
+                w.append(p)
+        if stop is not None and stop():
+            marks.clear()
+            torch.cuda.synchronize()
+            raise StepYield()
+
     start, end = torch.cuda.Event(enable_timing = True), torch.cuda.Event(enable_timing = True)
     rounds, t0 = 0, time.perf_counter()
     while True:
-        fn()
-        torch.cuda.synchronize()
+        for part in parts:
+            submit(part)
         rounds += 1
+        if rounds == 1:
+            torch.cuda.synchronize()
+            per_part = (time.perf_counter() - t0) / len(parts)
+            unit[0] = max(1, int(_STEP_UNIT_S / max(per_part, 1e-6)))
         if time.perf_counter() - t0 >= settle_s and rounds >= 2:
             break
+    torch.cuda.synchronize()
+    marks.clear()
     per_round = (time.perf_counter() - t0) / rounds
     n = max(2, int(measure_s / max(per_round, 1e-6)))
+    sample[0] = True
     start.record()
     for _ in range(n):
-        fn()
+        for part in parts:
+            submit(part)
     end.record()
-    mhz, w = [], []
-    while not end.query():
-        c, p = _clock_power(index)
-        if c is not None:
-            mhz.append(c)
-        if p is not None:
-            w.append(p)
-        time.sleep(0.02)
     end.synchronize()
+    if not mhz:
+        c, p = _clock_power(index)
+        mhz, w = ([c] if c is not None else []), ([p] if p is not None else [])
     return {
         "us": start.elapsed_time(end) * 1000.0 / n,
         "mhz": round(sum(mhz) / len(mhz)) if mhz else None,
@@ -839,6 +976,7 @@ def time_us(
         for _ in range(warm):
             fn()
     torch.cuda.synchronize()
+    _race_check()
     best = {name: float("inf") for name in fns}
     for _ in range(rounds):
         for name, fn in fns.items():
@@ -847,6 +985,7 @@ def time_us(
                 fn()
             end.record()
             end.synchronize()
+            _race_check()
             best[name] = min(best[name], start.elapsed_time(end) * 1000.0 / reps)
     return best
 
@@ -906,7 +1045,9 @@ def race(
         fns.update({t: cut(t) for t in top})
         timing = time_us(fns, rounds = 3, reps = 3, warm = 1)
         info: dict = {}
-        if sustained_for(m):
+        if sustained_for(m) and m < _HUGE_M and clock_stable(index):
+            info = {"sustained": False, "clock": "stable"}
+        elif sustained_for(m):
             sustained = time_sustained_us(fns)
             decides, drift = sustained_decides(m, timing, sustained, base_name)
             info = {
@@ -916,6 +1057,7 @@ def race(
             }
             if decides:
                 timing = sustained
+            _clock_note(index, m, int(w.shape[0]) * int(k), drift)
     dims = tiles(fam)
     rows = {t: int(dims[t][0]) for t in top if 0 <= t < len(dims)}
     best, fastest = pick(timing, top, base_name, m, rows)
@@ -956,7 +1098,7 @@ def native_prepare(weight_q: Any, x_dtype: Any, has_bias: bool) -> None:
         key = (index, int(weight_q.shape[0]), int(weight_q.shape[1]))
         if key in _NATIVE_PLAN:
             return
-        if torch.cuda.is_current_stream_capturing() or torch.compiler.is_compiling():
+        if torch.cuda.is_current_stream_capturing() or _thread_compiling():
             return
         _NATIVE_PLAN[key] = {}
         if family(torch.cuda.get_device_capability(index)) != 75 or not probed_tiles(index):
@@ -980,6 +1122,127 @@ def native_prepare(weight_q: Any, x_dtype: Any, has_bias: bool) -> None:
         _native_cache_put(index, key, entry)
     except Exception:  # noqa: BLE001
         return
+
+
+# (card, N, K) -> owner: shapes whose race waits for an idle spell (``native_prepare_or_defer``)
+_NATIVE_DEFERRED: dict = {}
+# (card, N, K) whose weight sat offloaded at idle: raced inline in the next forward, as before
+_NATIVE_INLINE: set = set()
+# back-to-back renders before a never-idle client's queued shapes race one per render end
+_NATIVE_TRICKLE_AFTER = 3
+
+
+def native_prepare_or_defer(weight_q: Any, x_dtype: Any, has_bias: bool) -> None:
+    """The layer forward's hook (request path). On an image render or load (``diffusion_int8_cutlass_defer.allow``)
+    a shape with no stored verdict is not raced here, where its race (seconds per shape on a T4) landed in the first
+    denoise step: it runs the stock ``_int_mm`` path (``native_tile`` None) and ``native_prepare`` races it on the
+    deferred-race thread once Studio is idle, one shape per unit (a client busy past ``_NATIVE_TRICKLE_AFTER``
+    renders: one per render end). A stored verdict is served at once, as before. Not armed (video) or ``UNSLOTH_DIFFUSION_INT8_CUTLASS_DEFER=0``: ``native_prepare`` inline."""
+    import torch
+    try:
+        index = weight_q.device.index
+        key = (index, int(weight_q.shape[0]), int(weight_q.shape[1]))
+        if key in _NATIVE_PLAN or key in _NATIVE_DEFERRED:
+            return
+        from . import diffusion_int8_cutlass_defer as defer
+
+        if (
+            not defer.allowed()
+            or key in _NATIVE_INLINE
+            or mode() == "off"
+            or has_bias
+            or x_dtype != torch.float16
+            or not weight_q.is_cuda
+            or torch.cuda.is_current_stream_capturing()
+            or _thread_compiling()
+        ):
+            native_prepare(weight_q, x_dtype, has_bias)
+            return
+        if family(torch.cuda.get_device_capability(index)) != 75 or not probed_tiles(index):
+            _NATIVE_PLAN[key] = {}  # what native_prepare stores here, without probing twice
+            return
+        cached = _native_cache_get(index, key)
+        if cached is not None:
+            _NATIVE_PLAN[key] = cached
+            return
+        import weakref
+        from functools import partial
+
+        owner = defer.current_owner() or 0
+        _NATIVE_DEFERRED[key] = owner
+        try:
+            defer.schedule(
+                index,
+                [partial(_native_defer_unit, key, weakref.ref(weight_q), x_dtype)],
+                _native_logger(),
+                before = _native_defer_before,
+                after = _native_defer_after,
+                owner = owner,
+                # idle spells first: only a client that stays busy past this many renders waits for one shape per render
+                drain = False,
+                promote_after = _NATIVE_TRICKLE_AFTER,
+            )
+        except Exception:
+            _NATIVE_DEFERRED.pop(key, None)  # never queued: the next forward tries again
+            raise
+    except Exception:  # noqa: BLE001 - the stock path serves; the next load races
+        return
+
+
+def _native_logger() -> Any:
+    try:
+        from loggers import get_logger
+        return get_logger(__name__)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _native_defer_before() -> bool:
+    return True
+
+
+def _native_defer_after() -> int:
+    return 0
+
+
+def _native_defer_unit(key: tuple, ref: Any, x_dtype: Any) -> Any:
+    """One shape: ``native_prepare`` (race, verdict, disk cache) outside every capture on its card. False = a capture
+    held it off (retried); 1 = a tile won (the next render re-records its CUDA graphs on it); 0 = it lost."""
+    from .diffusion_cuda_graph import hold_device_off_capture
+
+    if key not in _NATIVE_DEFERRED:
+        return 0  # cancelled meanwhile
+    weight_q = ref()
+    if weight_q is None:
+        _NATIVE_DEFERRED.pop(key, None)  # unloaded: the next load that needs it queues it again
+        return 0
+    if not weight_q.is_cuda:
+        _NATIVE_INLINE.add(key)  # group offload parked it on the host between renders
+        _NATIVE_DEFERRED.pop(key, None)
+        return 0
+    import torch
+
+    card = key[0] if key[0] is not None else 0
+    with hold_device_off_capture(card) as safe:
+        if not safe:
+            return False
+        try:
+            with torch.cuda.device(card):  # this thread's current card is 0
+                native_prepare(weight_q, x_dtype, False)
+        finally:
+            _NATIVE_DEFERRED.pop(key, None)
+    del weight_q
+    return 1 if any(v is not None for v in (_NATIVE_PLAN.get(key) or {}).values()) else 0
+
+
+def native_cancel(owner: Any = None) -> None:
+    """Unload (None) / a failed load (its owner): forget the queued shapes so the next load that needs them queues
+    them again (``diffusion_int8_cutlass_defer.cancel`` drops the units themselves)."""
+    for key, o in list(_NATIVE_DEFERRED.items()):
+        if owner is None or o == owner:
+            _NATIVE_DEFERRED.pop(key, None)
+    if owner is None:
+        _NATIVE_INLINE.clear()
 
 
 def _native_cache_key(index: int) -> Optional[str]:
@@ -1033,7 +1296,7 @@ def _native_cache_put(index: int, key: tuple, entry: dict) -> None:
 def native_tile(xq: Any, weight_q: Any, x_scale: Any, w_scale: Any) -> Optional[int]:
     import torch
 
-    if torch.compiler.is_compiling():
+    if _thread_compiling():
         return None
     entry = _NATIVE_PLAN.get(
         (weight_q.device.index, int(weight_q.shape[0]), int(weight_q.shape[1]))

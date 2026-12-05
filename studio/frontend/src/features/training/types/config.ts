@@ -170,6 +170,7 @@ export interface TrainingConfigState {
   maxSteps: number;
   saveSteps: number;
   checkpointBackup: CheckpointBackupConfig;
+  saveTotalLimit: number;
   evalSteps: number;
   /** Evaluations without a lower eval loss before the run stops; 0 = off. */
   earlyStoppingPatience: number;
@@ -229,6 +230,7 @@ export interface TrainingConfigState {
   finetuneMLPModules: boolean;
   targetModules: string[];
   maxPositionEmbeddings: number | null;
+  trainingGguf: { model: string; file: string; quant: string | null } | null;
   visionImageSize: number | null;
   s3Config: S3Config | null;
   resumeCheckpointRun: string | null;
@@ -245,6 +247,7 @@ export type AdvancedSettingsBaseline = Partial<
     | "weightDecay"
     | "warmupSteps"
     | "saveSteps"
+    | "saveTotalLimit"
     | "evalSteps"
     | "randomSeed"
     | "packing"
@@ -356,6 +359,7 @@ export interface TrainingConfigActions {
   setMaxSteps: (value: number) => void;
   setSaveSteps: (value: number) => void;
   setCheckpointBackup: (value: CheckpointBackupConfig) => void;
+  setSaveTotalLimit: (value: number) => void;
   setEvalSteps: (value: number) => void;
   setEarlyStoppingPatience: (value: number) => void;
   setDrafterEnabled: (value: boolean) => void;

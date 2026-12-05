@@ -135,6 +135,7 @@ export const initialTrainingConfigState: TrainingConfigState = {
   resumeCheckpointName: null,
   resumeCheckpointPath: null,
   resumeTrainingEnabled: false,
+  trainingGguf: null,
   drafterCapability: null,
   ...DEFAULT_HYPERPARAMS,
 };

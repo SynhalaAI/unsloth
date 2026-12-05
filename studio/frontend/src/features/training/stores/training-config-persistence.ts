@@ -44,6 +44,7 @@ const NON_PERSISTED_STATE_KEYS: ReadonlySet<keyof TrainingConfigState> =
     "manualDatasetOptionsValid",
     "trainOnCompletionsDefaultPendingFor",
     "maxPositionEmbeddings",
+    "trainingGguf",
     "decisionCheckpoints",
     "decisionLayout",
     "s3Config",

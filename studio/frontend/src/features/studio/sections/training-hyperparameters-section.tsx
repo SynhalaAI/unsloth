@@ -15,9 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { usePlatformStore } from "@/config/env";
 import {
+  DEFAULT_HYPERPARAMS,
   LR_SCHEDULER_OPTIONS,
   MLX_OPTIMIZER_OPTIONS,
   OPTIMIZER_OPTIONS,
@@ -31,7 +33,7 @@ import {
 import { useT } from "@/i18n";
 import { ChevronDownStandardIcon } from "@/lib/chevron-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ParamsRow, ParamsSliderRow } from "./params-section-controls";
 import {
@@ -149,6 +151,20 @@ function formatOptimizerLabel(
       return t("studio.params.optimizerOptions.adamwTorch");
     case "adamw_torch_fused":
       return t("studio.params.optimizerOptions.adamwTorchFused");
+    case "adamw_torch_8bit":
+      return t("studio.params.optimizerOptions.adamwTorch8bit");
+    case "adamw_4bit_unsloth":
+      return t("studio.params.optimizerOptions.adamw4bitUnsloth");
+    case "lion_8bit":
+      return t("studio.params.optimizerOptions.lion8bit");
+    case "paged_lion_8bit":
+      return t("studio.params.optimizerOptions.pagedLion8bit");
+    case "ademamix_8bit":
+      return t("studio.params.optimizerOptions.ademamix8bit");
+    case "paged_ademamix_8bit":
+      return t("studio.params.optimizerOptions.pagedAdemamix8bit");
+    case "muon":
+      return t("studio.params.optimizerOptions.muon");
     default:
       return fallback;
   }
@@ -213,6 +229,7 @@ export function TrainingHyperparametersSection({
       weightDecay: state.weightDecay,
       warmupSteps: state.warmupSteps,
       saveSteps: state.saveSteps,
+      saveTotalLimit: state.saveTotalLimit,
       evalSteps: state.evalSteps,
       earlyStoppingPatience: state.earlyStoppingPatience,
       randomSeed: state.randomSeed,
@@ -242,6 +259,7 @@ export function TrainingHyperparametersSection({
       setWarmupSteps: state.setWarmupSteps,
       setEpochs: state.setEpochs,
       setSaveSteps: state.setSaveSteps,
+      setSaveTotalLimit: state.setSaveTotalLimit,
       setEvalSteps: state.setEvalSteps,
       setEarlyStoppingPatience: state.setEarlyStoppingPatience,
       setRandomSeed: state.setRandomSeed,
@@ -269,11 +287,20 @@ export function TrainingHyperparametersSection({
   const promptLengthPresets = maxPromptLengthPresets(store.contextLength);
   const activeTab =
     tab === "preference" && !showPreferenceTab ? "optimization" : tab;
+  const [checkpointLimitDraft, setCheckpointLimitDraft] = useState<
+    string | null
+  >(null);
+  const [lastCheckpointLimit, setLastCheckpointLimit] = useState(
+    DEFAULT_HYPERPARAMS.saveTotalLimit,
+  );
+  const checkpointToggleId = useId();
+  const checkpointLimitId = useId();
+  const limitsCheckpoints = store.saveTotalLimit > 0;
   const isMac = platformDeviceType === "mac";
   const optimizerOptions = isMac ? MLX_OPTIMIZER_OPTIONS : OPTIMIZER_OPTIONS;
-  const isCudaAliasOptimizer = OPTIMIZER_OPTIONS.some(
-    (option) => option.value === store.optimizerType,
-  );
+  const isCudaAliasOptimizer =
+    OPTIMIZER_OPTIONS.some((option) => option.value === store.optimizerType) &&
+    !MLX_OPTIMIZER_OPTIONS.some((option) => option.value === store.optimizerType);
   const selectedOptimizer =
     isMac && isCudaAliasOptimizer ? "adamw" : store.optimizerType;
   const tabs = [
@@ -700,6 +727,57 @@ export function TrainingHyperparametersSection({
                   className="w-28 font-mono"
                 />
               </ParamsRow>
+            )}
+            {!store.isDecision && (
+              <>
+                <ParamsRow
+                  label={t("studio.params.keepLatestCheckpoints")}
+                  htmlFor={checkpointToggleId}
+                  tooltip={t("studio.params.keepLatestCheckpointsTooltip")}
+                >
+                  <Switch
+                    id={checkpointToggleId}
+                    checked={limitsCheckpoints}
+                    onCheckedChange={(checked) => {
+                      if (!checked) {
+                        setLastCheckpointLimit(store.saveTotalLimit);
+                        setCheckpointLimitDraft(null);
+                      }
+                      store.setSaveTotalLimit(
+                        checked ? lastCheckpointLimit : 0,
+                      );
+                    }}
+                  />
+                </ParamsRow>
+                {limitsCheckpoints && (
+                  <ParamsRow
+                    label={t("studio.params.checkpointLimit")}
+                    htmlFor={checkpointLimitId}
+                  >
+                    <Input
+                      id={checkpointLimitId}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={100}
+                      step={1}
+                      value={checkpointLimitDraft ?? store.saveTotalLimit}
+                      onChange={(event) => {
+                        const input = event.currentTarget;
+                        setCheckpointLimitDraft(input.value);
+                        if (
+                          input.validity.valid &&
+                          Number.isInteger(input.valueAsNumber)
+                        ) {
+                          store.setSaveTotalLimit(input.valueAsNumber);
+                        }
+                      }}
+                      onBlur={() => setCheckpointLimitDraft(null)}
+                      className="w-28 font-mono"
+                    />
+                  </ParamsRow>
+                )}
+              </>
             )}
             <ParamsRow
               label={t("studio.params.evalSteps")}

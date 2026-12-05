@@ -627,6 +627,12 @@ export const it = {
       clearDataFailed: "Impossibile cancellare i dati dei siti. Riprova.",
     },
   },
+  toolApproval: {
+    sandboxed: "Resta nella sandbox del sistema. Vede solo: {paths}.",
+    sandboxedNoPaths: "Resta nella sandbox del sistema. I percorsi indicati restano nascosti.",
+    readOnly: "{path} (sola lettura)",
+    writable: "{path} (scrivibile)",
+  },
   computerUse: {
     label: "Uso del computer",
     pill: "Computer",
@@ -2927,6 +2933,16 @@ export const it = {
         modelsFolderHint: "Dove vengono salvati i modelli scaricati. Cambialo per tenere i modelli fuori dall'unità di sistema. Vale solo per i nuovi download: i modelli che hai già restano dove sono.",
         modelsFolderKeywords:
           "cartella modelli directory percorso posizione download scaricati cache archiviazione disco unità spostare sposta hugging face models folder path storage",
+        projectsFolder: {
+          label: "Posizione predefinita per i nuovi progetti",
+          description: "Dove vengono creati gli spazi di lavoro dei nuovi progetti. I progetti esistenti rimangono nella loro posizione.",
+          chooseTitle: "Scegli la cartella dei progetti",
+          chooseAction: "Usa per i nuovi progetti",
+          saved: "Cartella dei progetti aggiornata",
+          loadError: "Impossibile caricare la cartella dei progetti",
+          saveError: "Impossibile aggiornare la cartella dei progetti",
+          keywords: "Cartella dei progetti projects folder directory workspace path location storage disk drive default new projects",
+        },
         futureDownloads: "Solo i nuovi download",
         environmentManaged: "Gestita dalla variabile d'ambiente {variable}.",
         locationFree: "Disponibili: {free}",
@@ -4359,7 +4375,9 @@ export const it = {
         "Questo modello non corrisponde al tipo di addestramento selezionato nel passaggio precedente.",
       reasonEmptyId: "Inserisci l'ID di un modello o un percorso locale.",
       reasonGguf:
-        "I modelli GGUF non possono essere usati per l'addestramento.",
+        "Si può addestrare solo un GGUF già scaricato su questo dispositivo. Scaricalo prima in Chat.",
+      reasonGgufNeedsLora:
+        "L'addestramento su un GGUF addestra una LoRA sui pesi del GGUF stesso. Scegli LoRA come metodo di addestramento.",
       reasonAdapter:
         "Gli output degli adattatori non possono essere usati come modelli di base per l'addestramento.",
       reasonNotTrainable:
@@ -4687,7 +4705,7 @@ export const it = {
       memory: "Memoria",
       optimizer: "Ottimizzatore",
       optimizerTooltip:
-        "Algoritmo di ottimizzazione. Le varianti a 8 bit riducono il consumo di memoria. La variante fused è consigliata per i modelli di visione.",
+        "Algoritmo di ottimizzazione. Le varianti a 8 bit riducono il consumo di memoria. La variante fused è consigliata per i modelli di visione. Lion e AdEMAMix di solito richiedono un learning rate più basso di AdamW.",
       optimizerTooltipMlx:
         "Algoritmo di ottimizzazione. AdamW è il predefinito. Lion usa meno memoria ma di solito richiede un tasso di apprendimento più basso.",
       lrScheduler: "Pianificazione del tasso di apprendimento",
@@ -4696,10 +4714,17 @@ export const it = {
       optimizerOptions: {
         adamw8bit: "AdamW 8 bit",
         pagedAdamw8bit: "Paged AdamW 8 bit",
-        adamwBnb8bit: "AdamW BNB 8 bit",
+        adamwBnb8bit: "AdamW 8 bit (adamw_bnb_8bit)",
         pagedAdamw32bit: "Paged AdamW 32 bit",
         adamwTorch: "AdamW (PyTorch)",
         adamwTorchFused: "AdamW (PyTorch Fused)",
+        adamwTorch8bit: "AdamW 8 bit (torchao)",
+        adamw4bitUnsloth: "AdamW 4 bit (Unsloth)",
+        lion8bit: "Lion 8 bit",
+        pagedLion8bit: "Paged Lion 8 bit",
+        ademamix8bit: "AdEMAMix 8 bit",
+        pagedAdemamix8bit: "Paged AdEMAMix 8 bit",
+        muon: "Muon",
       },
       lrSchedulerOptions: {
         linear: "Lineare",
@@ -4719,6 +4744,10 @@ export const it = {
         "Numero di passaggi completi sul dataset. Imposta 0 per procedere in base agli step massimi.",
       saveSteps: "Step fra i salvataggi",
       saveStepsTooltip: "Salva un checkpoint ogni N step. 0 per disattivare.",
+      keepLatestCheckpoints: "Limita i checkpoint",
+      keepLatestCheckpointsTooltip:
+        "Conserva il numero indicato di checkpoint più recenti ed elimina quelli precedenti. Disattiva per conservarli tutti.",
+      checkpointLimit: "Numero di checkpoint da conservare",
       evalSteps: "Step fra le valutazioni",
       evalStepsTooltip:
         "Frazione degli step totali fra due valutazioni (0-1). Imposta 0 per disattivare la valutazione. Per esempio 0,01 = valuta ogni 1% degli step.",
@@ -4776,6 +4805,8 @@ export const it = {
           "Inserisci un tasso di apprendimento maggiore di zero.",
         embeddingLearningRateRange:
           "Inserisci un tasso di apprendimento degli embedding maggiore di 0 e minore di 1.",
+        cptLoraTargetRequired:
+          "Seleziona almeno un modulo di proiezione, come q_proj. embed_tokens e lm_head si addestrano insieme a LoRA, non da soli.",
         decisionColumnsMissing:
           "I modelli decisionali richiedono le colonne state, questions e gold (o answers). Mancano: {columns}.",
         decisionOwnerOnly:
@@ -5207,7 +5238,7 @@ export const it = {
       auto: "Traduci mentre scrivi",
       autoDescription: "Si avvia automaticamente quando il modello è caricato.",
       saveHistory: "Salva cronologia",
-      saveHistoryDescription: "Conservata solo in questo browser.",
+      saveHistoryDescription: "Salvata in Unsloth e condivisa su tutti i tuoi dispositivi.",
       showPrompt: "Mostra prompt",
       showPromptDescription: "Vedi le istruzioni esatte inviate al modello.",
       keepNames: "Mantieni i nomi originali",
@@ -5215,14 +5246,14 @@ export const it = {
         "Mostra l'ortografia originale di ogni nome dopo di esso, ad esempio डेविन वे (Devin Way).",
     },
     history: {
-      notSaved: "Non salvata nella cronologia: lo spazio di archiviazione del browser è pieno.",
+      notSaved: "Non salvata nella cronologia.",
       title: "Cronologia",
       search: "Cerca nella cronologia",
       empty: "Le tue traduzioni appaiono qui.",
       noMatches: "Nessuna traduzione corrisponde.",
       clearAll: "Cancella tutto",
       clearTitle: "Cancellare la cronologia delle traduzioni?",
-      clearDescription: "Rimuove da questo browser tutte le traduzioni salvate.",
+      clearDescription: "Questa azione rimuove tutte le traduzioni salvate su tutti i tuoi dispositivi.",
       delete: "Elimina traduzione",
       export: "Esporta",
       chatRecent: "Chatta con le traduzioni recenti",
@@ -5322,12 +5353,11 @@ export const it = {
       projectNone: "Nessuno",
       model: "Modello",
       modelLoaded: "Il modello caricato in quel momento",
-      modelOnDevice: "Su questo dispositivo",
       modelNote: "Se questo modello non è caricato quando l’attività parte, Unsloth chiede prima.",
       modelNoteAllowed: "Passa a questo modello solo mentre non usi Unsloth, poi torna al tuo.",
-      modelEmpty: "Scarica un modello da Model Hub o aggiungi una connessione per sceglierne un altro.",
       modelMissing: "{model} (non su questo dispositivo)",
       modelIncompatible: "{model} (non supporta la produzione di testo)",
+      modelAdapter: "{model} è un adattatore. Scegli il modello in cui l’hai unito o esportato.",
       allowLoad: "Cambia automaticamente quando non ci sono",
       allowLoadHint:
         "Quando questa attività è in scadenza e non usi Unsloth da 5 minuti, carica questo modello senza chiedere, esegue l'attività e poi torna al modello che avevi. Se in quel momento stai usando Unsloth o è in corso un addestramento, l'esecuzione viene saltata e il tuo modello resta com'è. Se è disattivato, Unsloth chiede prima di caricarlo.",

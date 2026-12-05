@@ -666,6 +666,12 @@ export const th = {
       clearDataFailed: "ไม่สามารถล้างข้อมูลไซต์ได้ ลองอีกครั้ง",
     },
   },
+  toolApproval: {
+    sandboxed: "ยังอยู่ใน sandbox ของระบบ มองเห็นได้เฉพาะ: {paths}",
+    sandboxedNoPaths: "ยังอยู่ใน sandbox ของระบบ เส้นทางที่ระบุจะยังถูกซ่อนไว้",
+    readOnly: "{path} (อ่านอย่างเดียว)",
+    writable: "{path} (เขียนได้)",
+  },
   computerUse: {
     label: "การใช้คอมพิวเตอร์",
     pill: "คอมพิวเตอร์",
@@ -3128,6 +3134,16 @@ export const th = {
           "ตำแหน่งที่จัดเก็บโมเดลที่ดาวน์โหลด เปลี่ยนเพื่อเก็บโมเดลไว้นอกไดรฟ์ระบบ มีผลกับการดาวน์โหลดใหม่เท่านั้น โมเดลที่มีอยู่แล้วจะอยู่ที่เดิม",
         modelsFolderKeywords:
           "โฟลเดอร์โมเดล ไดเรกทอรี พาธ ตำแหน่ง ดาวน์โหลด แคช พื้นที่จัดเก็บ ดิสก์ ไดรฟ์ ย้าย models folder directory path location download downloads cache storage disk drive move relocate hugging face",
+        projectsFolder: {
+          label: "ตำแหน่งเริ่มต้นสำหรับโปรเจกต์ใหม่",
+          description: "ตำแหน่งที่สร้างพื้นที่ทำงานสำหรับโปรเจกต์ใหม่ โปรเจกต์ที่มีอยู่จะยังคงอยู่ที่เดิม",
+          chooseTitle: "เลือกโฟลเดอร์โปรเจกต์",
+          chooseAction: "ใช้สำหรับโปรเจกต์ใหม่",
+          saved: "อัปเดตโฟลเดอร์โปรเจกต์แล้ว",
+          loadError: "ไม่สามารถโหลดโฟลเดอร์โปรเจกต์ได้",
+          saveError: "ไม่สามารถอัปเดตโฟลเดอร์โปรเจกต์ได้",
+          keywords: "โฟลเดอร์โปรเจกต์ projects folder directory workspace path location storage disk drive default new projects",
+        },
         futureDownloads: "การดาวน์โหลดใหม่เท่านั้น",
         environmentManaged: "จัดการโดยตัวแปรสภาพแวดล้อม {variable}",
         locationFree: "ว่าง {free}",
@@ -4413,7 +4429,9 @@ export const th = {
       cantUseModel: "ใช้โมเดลนี้เทรนไม่ได้",
       reasonTypeMismatch: "โมเดลนี้ไม่ตรงกับประเภทการเทรนที่เลือกไว้ในขั้นตอนก่อนหน้า",
       reasonEmptyId: "ป้อน ID โมเดลหรือพาธโมเดลภายในเครื่อง",
-      reasonGguf: "ไม่สามารถใช้โมเดล GGUF ในการเทรนได้",
+      reasonGguf: "ฝึกได้เฉพาะ GGUF ที่ดาวน์โหลดไว้ในอุปกรณ์นี้แล้วเท่านั้น โปรดดาวน์โหลดในแชทก่อน",
+      reasonGgufNeedsLora:
+        "การฝึกบน GGUF จะฝึก LoRA บนน้ำหนักของ GGUF เอง โปรดเลือก LoRA เป็นวิธีการฝึก",
       reasonAdapter: "ไม่สามารถใช้เอาต์พุตอะแดปเตอร์เป็นโมเดลฐานสำหรับการเทรนได้",
       reasonNotTrainable: "โมเดลบนอุปกรณ์นี้เทรนไม่ได้",
       reasonUnsupportedFormat: "ไม่รองรับรูปแบบโมเดลนี้สำหรับการเทรน",
@@ -4727,7 +4745,7 @@ export const th = {
       memory: "หน่วยความจำ",
       optimizer: "Optimizer",
       optimizerTooltip:
-        "อัลกอริทึมการปรับให้เหมาะสม รุ่น 8 บิตช่วยลดการใช้หน่วยความจำ แนะนำให้ใช้แบบ Fused สำหรับโมเดลวิชัน",
+        "อัลกอริทึมการปรับให้เหมาะสม รุ่น 8 บิตช่วยลดการใช้หน่วยความจำ แนะนำให้ใช้แบบ Fused สำหรับโมเดลวิชัน Lion และ AdEMAMix มักต้องใช้อัตราการเรียนรู้ต่ำกว่า AdamW",
       optimizerTooltipMlx:
         "อัลกอริทึมการปรับให้เหมาะสม ค่าเริ่มต้นคือ AdamW ส่วน Lion ใช้หน่วยความจำน้อยกว่าแต่มักต้องใช้อัตราการเรียนรู้ที่ต่ำกว่า",
       lrScheduler: "ตัวจัดกำหนดการ LR",
@@ -4736,10 +4754,17 @@ export const th = {
       optimizerOptions: {
         adamw8bit: "AdamW 8-bit",
         pagedAdamw8bit: "Paged AdamW 8-bit",
-        adamwBnb8bit: "AdamW BNB 8-bit",
+        adamwBnb8bit: "AdamW 8-bit (adamw_bnb_8bit)",
         pagedAdamw32bit: "Paged AdamW 32-bit",
         adamwTorch: "AdamW (PyTorch)",
         adamwTorchFused: "AdamW (PyTorch Fused)",
+        adamwTorch8bit: "AdamW 8-bit (torchao)",
+        adamw4bitUnsloth: "AdamW 4-bit (Unsloth)",
+        lion8bit: "Lion 8-bit",
+        pagedLion8bit: "Paged Lion 8-bit",
+        ademamix8bit: "AdEMAMix 8-bit",
+        pagedAdemamix8bit: "Paged AdEMAMix 8-bit",
+        muon: "Muon",
       },
       lrSchedulerOptions: {
         linear: "Linear",
@@ -4757,6 +4782,10 @@ export const th = {
         "จำนวนรอบที่วนผ่านชุดข้อมูลทั้งหมด ตั้งเป็น 0 เพื่อรันตามจำนวนสเต็ปสูงสุด",
       saveSteps: "สเต็ปการบันทึก",
       saveStepsTooltip: "บันทึกเช็กพอยต์ทุก N สเต็ป ตั้งเป็น 0 เพื่อปิดใช้",
+      keepLatestCheckpoints: "จำกัดจำนวนเช็กพอยต์",
+      keepLatestCheckpointsTooltip:
+        "เก็บเช็กพอยต์ล่าสุดตามจำนวนที่ระบุและลบเช็กพอยต์เก่า ปิดตัวเลือกนี้เพื่อเก็บเช็กพอยต์ทั้งหมด",
+      checkpointLimit: "จำนวนเช็กพอยต์ที่จะเก็บ",
       evalSteps: "สเต็ปการประเมินผล",
       evalStepsTooltip:
         "สัดส่วนของสเต็ปการเทรนทั้งหมดระหว่างการประเมินผลแต่ละครั้ง (0-1) ตั้งเป็น 0 เพื่อปิดการประเมินผล เช่น 0.01 = ประเมินผลทุก 1% ของสเต็ป",
@@ -4823,6 +4852,8 @@ export const th = {
         learningRatePositive: "ป้อนอัตราการเรียนรู้ที่มากกว่าศูนย์",
         embeddingLearningRateRange:
           "ป้อนอัตราการเรียนรู้ของ Embedding ที่มากกว่า 0 และน้อยกว่า 1",
+        cptLoraTargetRequired:
+          "เลือกโมดูล projection อย่างน้อยหนึ่งรายการ เช่น q_proj โดย embed_tokens และ lm_head จะฝึกร่วมกับ LoRA ไม่สามารถฝึกเพียงลำพังได้",
         decisionColumnsMissing:
           "โมเดลการตัดสินใจต้องมีคอลัมน์ state, questions และ gold (หรือ answers) ที่ขาดไป: {columns}",
         decisionOwnerOnly: "เฉพาะเจ้าของ Unsloth เท่านั้นที่ปรับแต่งโมเดลการตัดสินใจได้",
@@ -5231,7 +5262,7 @@ export const th = {
       auto: "แปลขณะพิมพ์",
       autoDescription: "เริ่มอัตโนมัติเมื่อโหลดโมเดลแล้ว",
       saveHistory: "บันทึกประวัติ",
-      saveHistoryDescription: "เก็บไว้ในเบราว์เซอร์นี้เท่านั้น",
+      saveHistoryDescription: "บันทึกไว้ใน Unsloth และใช้ร่วมกันในทุกอุปกรณ์ของคุณ",
       showPrompt: "แสดงพรอมต์",
       showPromptDescription: "ดูคำสั่งที่ส่งไปยังโมเดลอย่างละเอียด",
       keepNames: "คงชื่อดั้งเดิมไว้",
@@ -5239,14 +5270,14 @@ export const th = {
         "แสดงการสะกดดั้งเดิมของแต่ละชื่อต่อท้าย เช่น डेविन वे (Devin Way)",
     },
     history: {
-      notSaved: "ไม่ได้บันทึกลงในประวัติ: พื้นที่จัดเก็บของเบราว์เซอร์เต็มแล้ว",
+      notSaved: "ไม่ได้บันทึกลงในประวัติ",
       title: "ประวัติ",
       search: "ค้นหาประวัติ",
       empty: "คำแปลของคุณจะแสดงที่นี่",
       noMatches: "ไม่มีคำแปลที่ตรงกัน",
       clearAll: "ล้างทั้งหมด",
       clearTitle: "ล้างประวัติการแปลใช่ไหม",
-      clearDescription: "การดำเนินการนี้จะลบคำแปลที่บันทึกไว้ทั้งหมดออกจากเบราว์เซอร์นี้",
+      clearDescription: "การดำเนินการนี้จะลบคำแปลที่บันทึกไว้ทั้งหมดในทุกอุปกรณ์ของคุณ",
       delete: "ลบคำแปล",
       export: "ส่งออก",
       chatRecent: "แชทด้วยคำแปลล่าสุด",
@@ -5347,13 +5378,12 @@ export const th = {
       projectNone: "ไม่มี",
       model: "โมเดล",
       modelLoaded: "โมเดลใดก็ได้ที่โหลดอยู่",
-      modelOnDevice: "ในอุปกรณ์นี้",
       modelNote: "หากโมเดลนี้ไม่ได้โหลดอยู่ขณะที่งานทำงาน Unsloth จะถามก่อน",
       modelNoteAllowed:
         "โหลดโมเดลนี้เฉพาะขณะที่คุณไม่ได้ใช้ Unsloth แล้วคืนโมเดลเดิมที่คุณใช้อยู่",
-      modelEmpty: "ดาวน์โหลดโมเดลใน Model hub หรือเพิ่มการเชื่อมต่อเพื่อเลือกโมเดลอื่น",
       modelMissing: "{model} (ไม่อยู่ในอุปกรณ์นี้)",
       modelIncompatible: "{model} (ไม่รองรับผลลัพธ์ข้อความ)",
+      modelAdapter: "{model} เป็นอะแดปเตอร์ เลือกโมเดลที่คุณรวมหรือส่งออกไว้",
       allowLoad: "สลับโดยอัตโนมัติเมื่อฉันไม่ได้ใช้งาน",
       allowLoadHint:
         "เมื่อถึงเวลาของงานนี้และคุณไม่ได้ใช้ Unsloth มา 5 นาที ระบบจะโหลดโมเดลนี้โดยไม่ถาม รันงาน แล้วสลับกลับไปใช้โมเดลเดิมของคุณ หากคุณกำลังใช้ Unsloth หรือกำลังเทรนอยู่ในขณะนั้น การรันจะถูกข้ามและโมเดลของคุณจะไม่ถูกเปลี่ยน หากปิดไว้ Unsloth จะถามก่อนโหลด",

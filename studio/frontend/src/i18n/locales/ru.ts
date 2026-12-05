@@ -630,6 +630,12 @@ export const ru = {
       clearDataFailed: "Не удалось очистить данные сайтов. Повторите попытку.",
     },
   },
+  toolApproval: {
+    sandboxed: "Остаётся в песочнице ОС. Видит только: {paths}.",
+    sandboxedNoPaths: "Остаётся в песочнице ОС. Указанные пути остаются скрытыми.",
+    readOnly: "{path} (только чтение)",
+    writable: "{path} (запись)",
+  },
   computerUse: {
     label: "Работа с компьютером",
     pill: "Компьютер",
@@ -3102,6 +3108,16 @@ export const ru = {
             "Свободно {free} из {total}. Очистка кешей может освободить место.",
           action: "Посмотреть кеши",
         },
+        projectsFolder: {
+          label: "Расположение по умолчанию для новых проектов",
+          description: "Место создания рабочих папок новых проектов. Существующие проекты останутся на своих местах.",
+          chooseTitle: "Выбрать папку проектов",
+          chooseAction: "Использовать для новых проектов",
+          saved: "Папка проектов обновлена",
+          loadError: "Не удалось загрузить папку проектов",
+          saveError: "Не удалось обновить папку проектов",
+          keywords: "Папка проектов projects folder directory workspace path location storage disk drive default new projects",
+        },
         futureDownloads: "Только новые загрузки",
         environmentManaged: "Управляется переменной окружения {variable}.",
         locationFree: "{free} свободно",
@@ -4338,7 +4354,10 @@ export const ru = {
       reasonInvalidHubId:
         "Введите допустимый ID модели Hugging Face: repo или owner/repo, без идущих подряд точек или дефисов и без суффикса .git (не более 96 символов в каждой части).",
       reasonEmptyId: "Введите ID модели или путь к локальной модели.",
-      reasonGguf: "Модели GGUF нельзя использовать для обучения.",
+      reasonGguf:
+        "Обучать можно только GGUF, уже скачанный на это устройство. Сначала скачайте его в Чате.",
+      reasonGgufNeedsLora:
+        "Обучение на GGUF обучает LoRA поверх собственных весов GGUF. Выберите LoRA в качестве метода обучения.",
       reasonAdapter:
         "Выходные файлы адаптера нельзя использовать как базовые модели для обучения.",
       reasonNotTrainable: "Эта модель на устройстве не поддерживает обучение.",
@@ -4655,7 +4674,7 @@ export const ru = {
       memory: "Память",
       optimizer: "Оптимизатор",
       optimizerTooltip:
-        "Алгоритм оптимизации. 8-битные варианты снижают потребление памяти. Fused рекомендуется для моделей зрения.",
+        "Алгоритм оптимизации. 8-битные варианты снижают потребление памяти. Fused рекомендуется для моделей зрения. Lion и AdEMAMix обычно требуют более низкой скорости обучения, чем AdamW.",
       optimizerTooltipMlx:
         "Алгоритм оптимизации. По умолчанию используется AdamW. Lion потребляет меньше памяти, но обычно требует меньшей скорости обучения.",
       lrScheduler: "Планировщик LR",
@@ -4664,10 +4683,17 @@ export const ru = {
       optimizerOptions: {
         adamw8bit: "AdamW 8-bit",
         pagedAdamw8bit: "Paged AdamW 8-bit",
-        adamwBnb8bit: "AdamW BNB 8-bit",
+        adamwBnb8bit: "AdamW 8-bit (adamw_bnb_8bit)",
         pagedAdamw32bit: "Paged AdamW 32-bit",
         adamwTorch: "AdamW (PyTorch)",
         adamwTorchFused: "AdamW (PyTorch Fused)",
+        adamwTorch8bit: "AdamW 8-bit (torchao)",
+        adamw4bitUnsloth: "AdamW 4-bit (Unsloth)",
+        lion8bit: "Lion 8-bit",
+        pagedLion8bit: "Paged Lion 8-bit",
+        ademamix8bit: "AdEMAMix 8-bit",
+        pagedAdemamix8bit: "Paged AdEMAMix 8-bit",
+        muon: "Muon",
       },
       lrSchedulerOptions: {
         linear: "Линейный",
@@ -4686,6 +4712,10 @@ export const ru = {
         "Количество полных проходов по датасету. Задайте 0, чтобы работать по макс. шагам.",
       saveSteps: "Шаги сохранения",
       saveStepsTooltip: "Сохранять чекпоинт каждые N шагов. 0 для отключения.",
+      keepLatestCheckpoints: "Ограничить число чекпоинтов",
+      keepLatestCheckpointsTooltip:
+        "Сохраняет указанное число последних чекпоинтов и удаляет более старые. Выключите, чтобы сохранить все чекпоинты.",
+      checkpointLimit: "Число сохраняемых чекпоинтов",
       evalSteps: "Шаги оценки",
       evalStepsTooltip:
         "Доля от общего числа шагов обучения между оценками (0-1). Задайте 0, чтобы отключить оценку. Например, 0.01 = оценка каждый 1% шагов.",
@@ -4778,6 +4808,8 @@ export const ru = {
         learningRatePositive: "Введите скорость обучения больше нуля.",
         embeddingLearningRateRange:
           "Введите скорость обучения эмбеддингов больше 0 и меньше 1.",
+        cptLoraTargetRequired:
+          "Выберите хотя бы один проекционный модуль, например q_proj. embed_tokens и lm_head обучаются вместе с LoRA, а не сами по себе.",
         decisionColumnsMissing:
           "Моделям решений нужны столбцы state, questions и gold (или answers). Не хватает: {columns}.",
         decisionOwnerOnly:
@@ -5166,7 +5198,7 @@ export const ru = {
       auto: "Переводить по мере ввода",
       autoDescription: "Запускается автоматически, когда модель загружена.",
       saveHistory: "Сохранять историю",
-      saveHistoryDescription: "Хранится только в этом браузере.",
+      saveHistoryDescription: "Хранится в Unsloth и доступна на всех ваших устройствах.",
       showPrompt: "Показать промпт",
       showPromptDescription: "Посмотреть точные инструкции, отправленные модели.",
       keepNames: "Сохранять исходные имена",
@@ -5174,14 +5206,14 @@ export const ru = {
         "Показывать исходное написание после каждого имени, например डेविन वे (Devin Way).",
     },
     history: {
-      notSaved: "Не сохранено в историю: хранилище браузера заполнено.",
+      notSaved: "Не сохранено в историю.",
       title: "История",
       search: "Поиск в истории",
       empty: "Здесь появятся ваши переводы.",
       noMatches: "Подходящих переводов нет.",
       clearAll: "Очистить всё",
       clearTitle: "Очистить историю переводов?",
-      clearDescription: "Все сохранённые переводы будут удалены из этого браузера.",
+      clearDescription: "Все сохранённые переводы будут удалены на всех ваших устройствах.",
       delete: "Удалить перевод",
       export: "Экспорт",
       chatRecent: "Чат с недавними переводами",
@@ -5281,12 +5313,11 @@ export const ru = {
       projectNone: "Нет",
       model: "Модель",
       modelLoaded: "Любая загруженная модель",
-      modelOnDevice: "На этом устройстве",
       modelNote: "Если при запуске задачи модель не загружена, Unsloth сначала спросит.",
       modelNoteAllowed: "Переключается на эту модель, только пока вы не пользуетесь Unsloth, а потом возвращает вашу.",
-      modelEmpty: "Чтобы выбрать другую, скачайте модель в Model Hub или добавьте подключение.",
       modelMissing: "{model} (нет на этом устройстве)",
       modelIncompatible: "{model} (не поддерживает текстовый вывод)",
+      modelAdapter: "{model} — это адаптер. Выберите модель, в которую вы его объединили или экспортировали.",
       allowLoad: "Переключать автоматически, когда меня нет",
       allowLoadHint:
         "Когда подходит время задачи и вы не пользовались Unsloth 5 минут, она без вопроса загружает эту модель, выполняет задачу и возвращает прежнюю модель. Если в это время вы работаете в Unsloth или идёт обучение, запуск пропускается, а ваша модель остаётся как есть. Если выключено, Unsloth спрашивает перед загрузкой.",

@@ -696,6 +696,12 @@ export const nl = {
       clearDataFailed: "Kan sitegegevens niet wissen. Probeer het opnieuw.",
     },
   },
+  toolApproval: {
+    sandboxed: "Blijft in de OS-sandbox. Ziet alleen: {paths}.",
+    sandboxedNoPaths: "Blijft in de OS-sandbox. De genoemde paden blijven verborgen.",
+    readOnly: "{path} (alleen lezen)",
+    writable: "{path} (schrijfbaar)",
+  },
   computerUse: {
     label: "Computergebruik",
     pill: "Computer",
@@ -3290,6 +3296,16 @@ export const nl = {
           "Waar gedownloade modellen worden opgeslagen. Wijzig dit om modellen buiten je systeemschijf te houden. Geldt alleen voor nieuwe downloads. Modellen die je al hebt, blijven waar ze zijn.",
         modelsFolderKeywords:
           "modellenmap map directory pad locatie downloaden downloads cache opslag schijf station verplaatsen hugging face",
+        projectsFolder: {
+          label: "Standaardlocatie voor nieuwe projecten",
+          description: "Hier worden werkruimten voor nieuwe projecten aangemaakt. Bestaande projecten blijven op hun huidige locatie.",
+          chooseTitle: "Projectmap kiezen",
+          chooseAction: "Gebruiken voor nieuwe projecten",
+          saved: "Projectmap bijgewerkt",
+          loadError: "Kan de projectmap niet laden",
+          saveError: "Kan de projectmap niet bijwerken",
+          keywords: "Projectmap projects folder directory workspace path location storage disk drive default new projects",
+        },
         futureDownloads: "Alleen nieuwe downloads",
         environmentManaged: "Beheerd door de omgevingsvariabele {variable}.",
         locationFree: "{free} vrij",
@@ -4642,7 +4658,10 @@ export const nl = {
       reasonTypeMismatch:
         "Dit model past niet bij het trainingstype dat in de vorige stap is geselecteerd.",
       reasonEmptyId: "Voer een model-ID of lokaal modelpad in.",
-      reasonGguf: "GGUF-modellen kunnen niet worden gebruikt voor training.",
+      reasonGguf:
+        "Alleen een GGUF die al op dit apparaat is gedownload, kan worden getraind. Download deze eerst in Chat.",
+      reasonGgufNeedsLora:
+        "Trainen op een GGUF traint een LoRA op de eigen gewichten van de GGUF. Kies LoRA als trainingsmethode.",
       reasonAdapter:
         "Adapteruitvoer kan niet worden gebruikt als basismodel voor training.",
       reasonNotTrainable: "Dit model op het apparaat kan niet worden getraind.",
@@ -4979,7 +4998,7 @@ export const nl = {
       memory: "Geheugen",
       optimizer: "Optimizer",
       optimizerTooltip:
-        "Optimalisatiealgoritme. 8-bit varianten verminderen het geheugengebruik. Fused wordt aanbevolen voor visiemodellen.",
+        "Optimalisatiealgoritme. 8-bit varianten verminderen het geheugengebruik. Fused wordt aanbevolen voor visiemodellen. Lion en AdEMAMix hebben meestal een lagere learning rate nodig dan AdamW.",
       optimizerTooltipMlx:
         "Optimalisatiealgoritme. AdamW is de standaard. Lion gebruikt minder geheugen, maar heeft meestal een lagere leersnelheid nodig.",
       lrScheduler: "LR-scheduler",
@@ -4988,10 +5007,17 @@ export const nl = {
       optimizerOptions: {
         adamw8bit: "AdamW 8-bit",
         pagedAdamw8bit: "Paged AdamW 8-bit",
-        adamwBnb8bit: "AdamW BNB 8-bit",
+        adamwBnb8bit: "AdamW 8-bit (adamw_bnb_8bit)",
         pagedAdamw32bit: "Paged AdamW 32-bit",
         adamwTorch: "AdamW (PyTorch)",
         adamwTorchFused: "AdamW (PyTorch Fused)",
+        adamwTorch8bit: "AdamW 8-bit (torchao)",
+        adamw4bitUnsloth: "AdamW 4-bit (Unsloth)",
+        lion8bit: "Lion 8-bit",
+        pagedLion8bit: "Paged Lion 8-bit",
+        ademamix8bit: "AdEMAMix 8-bit",
+        pagedAdemamix8bit: "Paged AdEMAMix 8-bit",
+        muon: "Muon",
       },
       lrSchedulerOptions: {
         linear: "Lineair",
@@ -5012,6 +5038,10 @@ export const nl = {
       saveSteps: "Opslagstappen",
       saveStepsTooltip:
         "Sla elke N stappen een checkpoint op. 0 om uit te schakelen.",
+      keepLatestCheckpoints: "Aantal checkpoints beperken",
+      keepLatestCheckpointsTooltip:
+        "Bewaart het opgegeven aantal nieuwste checkpoints en verwijdert oudere. Schakel dit uit om alle checkpoints te bewaren.",
+      checkpointLimit: "Aantal te bewaren checkpoints",
       evalSteps: "Evaluatiestappen",
       evalStepsTooltip:
         "Fractie van het totale aantal trainingsstappen tussen evaluaties (0-1). Stel in op 0 om evaluatie uit te schakelen. Bijv. 0,01 = evalueer elke 1% van de stappen.",
@@ -5080,6 +5110,8 @@ export const nl = {
         learningRatePositive: "Voer een leersnelheid groter dan nul in.",
         embeddingLearningRateRange:
           "Voer een embedding-leersnelheid groter dan 0 en kleiner dan 1 in.",
+        cptLoraTargetRequired:
+          "Selecteer minstens één projectiemodule, zoals q_proj. embed_tokens en lm_head trainen samen met LoRA, niet op zichzelf.",
         decisionColumnsMissing:
           "Beslissingsmodellen hebben de kolommen state, questions en gold (of answers) nodig. Ontbrekend: {columns}.",
         decisionOwnerOnly:
@@ -5507,7 +5539,7 @@ export const nl = {
       auto: "Vertalen tijdens het typen",
       autoDescription: "Start automatisch zodra het model is geladen.",
       saveHistory: "Geschiedenis opslaan",
-      saveHistoryDescription: "Wordt alleen in deze browser bewaard.",
+      saveHistoryDescription: "Opgeslagen in Unsloth en gedeeld met al je apparaten.",
       showPrompt: "Prompt tonen",
       showPromptDescription: "Bekijk de exacte instructies die naar het model gaan.",
       keepNames: "Originele namen behouden",
@@ -5515,14 +5547,14 @@ export const nl = {
         "Toon na elke naam de oorspronkelijke spelling, zoals डेविन वे (Devin Way).",
     },
     history: {
-      notSaved: "Niet opgeslagen in de geschiedenis: de opslag van de browser is vol.",
+      notSaved: "Niet opgeslagen in de geschiedenis.",
       title: "Geschiedenis",
       search: "Geschiedenis doorzoeken",
       empty: "Je vertalingen verschijnen hier.",
       noMatches: "Geen overeenkomende vertalingen.",
       clearAll: "Alles wissen",
       clearTitle: "Vertaalgeschiedenis wissen?",
-      clearDescription: "Hiermee worden alle opgeslagen vertalingen uit deze browser verwijderd.",
+      clearDescription: "Hiermee worden alle opgeslagen vertalingen op al je apparaten verwijderd.",
       delete: "Vertaling verwijderen",
       export: "Exporteren",
       chatRecent: "Chatten met recente vertalingen",
@@ -5626,15 +5658,13 @@ export const nl = {
       projectNone: "Geen",
       model: "Model",
       modelLoaded: "Het model dat geladen is",
-      modelOnDevice: "Op dit apparaat",
       modelNote:
         "Als dit model niet geladen is wanneer de taak wordt uitgevoerd, vraagt Unsloth het eerst.",
       modelNoteAllowed:
         "Laadt dit model alleen terwijl je niet met Unsloth bezig bent en zet daarna terug wat je had.",
-      modelEmpty:
-        "Download een model in Modelhub of voeg een verbinding toe om een ander model te kiezen.",
       modelMissing: "{model} (niet op dit apparaat)",
       modelIncompatible: "{model} (ondersteunt geen tekstuitvoer)",
+      modelAdapter: "{model} is een adapter. Kies het model waarin je hem hebt samengevoegd of naar hebt geëxporteerd.",
       allowLoad: "Automatisch wisselen als ik weg ben",
       allowLoadHint:
         "Wanneer deze taak aan de beurt is en je Unsloth 5 minuten niet hebt gebruikt, wordt dit model zonder te vragen geladen, wordt de taak uitgevoerd en wordt daarna teruggeschakeld naar het model dat je had. Als je op dat moment Unsloth gebruikt of aan het trainen bent, wordt de uitvoering overgeslagen en blijft je model ongemoeid. Als dit uit staat, vraagt Unsloth het voordat er wordt geladen.",

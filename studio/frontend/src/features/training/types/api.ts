@@ -88,6 +88,7 @@ export interface TrainingStartRequest {
     upload_on_stop: boolean;
     upload_on_complete: boolean;
   } | null;
+  save_total_limit?: number;
   eval_steps: number;
   early_stopping_patience?: number;
   weight_decay: number;
