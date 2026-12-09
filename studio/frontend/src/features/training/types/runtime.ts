@@ -20,6 +20,14 @@ export type TrainingPhase =
   | "error"
   | "stopped";
 
+interface DrafterProgress {
+  state: "generating" | "training" | "done" | "failed";
+  completed_prompts?: number;
+  total_prompts?: number;
+  step: number | null;
+  total_steps: number | null;
+}
+
 export interface TrainingStatusResponse {
   job_id: string;
   start_request_id?: string | null;
@@ -40,6 +48,7 @@ export interface TrainingStatusResponse {
     learning_rate?: number;
     // null = explicit clear (run stopped without saving); absent = unchanged.
     output_dir?: string | null;
+    drafter?: DrafterProgress | null;
     model_download_repo_id?: string | null;
   } | null;
   metric_history?: {
@@ -149,6 +158,7 @@ export interface TrainingRuntimeState {
   startRequestId: string | null;
   startError: string | null;
   startModelName: string | null;
+  drafterProgress: DrafterProgress | null;
   modelDownloadRepoId: string | null;
   startDatasetName: string | null;
   startHfToken: string | null;
@@ -231,6 +241,7 @@ export type TrainingRuntimeStore = TrainingRuntimeState &
   TrainingRuntimeActions;
 
 export interface TrainingViewData {
+  drafterProgress?: DrafterProgress | null;
   phase: TrainingPhase;
   currentStep: number;
   totalSteps: number;

@@ -192,6 +192,7 @@ def _resolve_prompt_variables(prompt: str, variables_raw: Any, task: dict, now_m
 def _run_instructions(task: dict, now_ms: int) -> str:
     from core.agents_md import agents_md_text
     from storage import studio_db
+    from utils.device_sync_settings import get_client_preferences
 
     project = studio_db.get_chat_project(task["projectId"]) if task.get("projectId") else None
     agents_md = agents_md_text(project).strip()
@@ -200,9 +201,18 @@ def _run_instructions(task: dict, now_ms: int) -> str:
     # Read as Chat does: a snapshot or prompt of the wrong type is absent.
     chat_settings = chat_settings if isinstance(chat_settings, dict) else {}
     chat_prompt = chat_settings.get("systemPrompt")
+    global_prompt = get_client_preferences().get("globalSystemPrompt")
+    global_prompt = global_prompt if isinstance(global_prompt, dict) else {}
+    global_text = global_prompt.get("systemPrompt")
     parts = [
         f"<agents_md>\n{agents_md}\n</agents_md>" if agents_md else "",
         f"<project_instructions>\n{instructions}\n</project_instructions>" if instructions else "",
+        _resolve_prompt_variables(
+            global_text if isinstance(global_text, str) else "",
+            global_prompt.get("systemVariables"),
+            task,
+            now_ms,
+        ).strip(),
         _resolve_prompt_variables(
             chat_prompt if isinstance(chat_prompt, str) else "",
             chat_settings.get("systemVariables"),
@@ -212,6 +222,39 @@ def _run_instructions(task: dict, now_ms: int) -> str:
         system_prompt(task, now_ms),
     ]
     return "\n\n".join(part for part in parts if part)
+
+
+def _run_memory(task: dict) -> Optional[dict]:
+    from core import chat_memory
+
+    target = _target_chat(task)
+    if target is not None:
+        return chat_memory.thread_context(target["id"])
+    if not chat_memory.enabled():
+        return None
+    return {"projectId": _project_or_none(task.get("projectId"))}
+
+
+def _connection_memory_limit(config: dict, model: str) -> Optional[int]:
+    # The budget Chat's apiCompactionRequestFields gives remembered facts.
+    from routes.providers import cached_catalog_chat_context
+    from storage import studio_db
+
+    if studio_db.list_chat_settings().get("autoCompactEnabled") is False:
+        return None
+    window = cached_catalog_chat_context(config["provider_type"], model)
+    percent = (config.get("auto_compact_percent_by_model") or {}).get(
+        model, config.get("auto_compact_percent")
+    )
+    tokens = config.get("auto_compact_tokens")
+    if percent is not None:
+        threshold = max(1, window * percent // 100) if window else None
+    elif tokens is not None:
+        threshold = min(tokens, window) if window else tokens
+    else:
+        threshold = min(2_000_000, int(window * 0.75)) if window else None
+    requested = threshold or window
+    return min(requested, window) if window and requested else requested
 
 
 _HISTORY_TURNS = 40
@@ -815,9 +858,20 @@ async def generate_answer(
                 raise RunFailed("no_model")
             # A project folder on a stalled mount must not keep the scheduler from every other task.
             try:
-                instructions, (history, chat_parent_id) = await asyncio.wait_for(
+                (
+                    instructions,
+                    (history, chat_parent_id),
+                    memory,
+                    memory_limit,
+                ) = await asyncio.wait_for(
                     asyncio.to_thread(
-                        lambda: (_run_instructions(task, db.now_ms()), _chat_history(task))
+                        lambda: (
+                            _run_instructions(task, db.now_ms()),
+                            _chat_history(task),
+                            _run_memory(task),
+                            provider
+                            and _connection_memory_limit(provider, model_fields["external_model"]),
+                        )
                     ),
                     timeout = max(0.0, deadline - loop.time()),
                 )
@@ -857,6 +911,8 @@ async def generate_answer(
                     ),
                 }
             )
+            payload._scheduled_memory = memory
+            payload._scheduled_memory_limit = memory_limit
             if provider is None:
                 # Resolved by the chat route against the model that serves the run, once loaded or routed.
                 payload._scheduled_reasoning_effort = task.get("reasoningEffort")

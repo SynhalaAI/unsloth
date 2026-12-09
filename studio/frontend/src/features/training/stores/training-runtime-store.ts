@@ -78,6 +78,7 @@ const initialState: TrainingRuntimeState = {
   startRequestId: null,
   startError: null,
   startModelName: null,
+  drafterProgress: null,
   modelDownloadRepoId: null,
   startDatasetName: null,
   startHfToken: null,
@@ -481,6 +482,7 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
           parallel: null,
           startError: null,
           phase: "configuring",
+          drafterProgress: null,
           modelDownloadRepoId: null,
           isStarting: false,
           startRequestId,
@@ -668,6 +670,7 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
             canApplyDetailMetrics && detailEpoch !== null
               ? Math.max(detailEpoch, runtimeState.currentEpoch)
               : runtimeState.currentEpoch,
+          drafterProgress: payload.phase === "training_drafter" ? payload.details?.drafter ?? null : null,
           modelDownloadRepoId: payload.details?.model_download_repo_id ?? null,
           outputDir:
             payload.details?.output_dir !== undefined

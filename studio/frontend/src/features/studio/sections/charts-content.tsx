@@ -408,7 +408,8 @@ export function ChartsContent({
     [gradOutlierMode, visibleGradDisplayValues],
   );
   const lrDomain = useMemo(
-    () => buildYDomain(applyOutlierCap(visibleLrDisplayValues, lrOutlierMode)),
+    () =>
+      buildYDomain(applyOutlierCap(visibleLrDisplayValues, lrOutlierMode), 0),
     [lrOutlierMode, visibleLrDisplayValues],
   );
 

@@ -128,4 +128,5 @@ export interface ChatLoraSummary {
   sizeBytes?: number | null;
   audioType?: string | null;
   ggufBase?: string | null;
+  ggufAdapter?: string | null;
 }
