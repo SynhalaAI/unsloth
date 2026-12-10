@@ -59,6 +59,7 @@ import { ChartSettingsSheet } from "./charts/chart-settings-sheet";
 import { formatDpoLossTypeLabel } from "./dpo-preference-params";
 import { formatGrpoLossTypeLabel } from "./grpo-params";
 import {
+  etaStepsPerSecond,
   formatDuration,
   formatNumber,
   phaseColors,
@@ -187,11 +188,9 @@ export function ProgressSection({
         : null;
   const eta = data.etaSeconds ?? derivedEta;
 
-  const stepsPerSecond = sessionStepsPerSecond(
-    data.currentStep,
-    sessionStartStep,
-    elapsed,
-  );
+  const stepsPerSecond =
+    etaStepsPerSecond(data.currentStep, data.totalSteps, data.etaSeconds) ??
+    sessionStepsPerSecond(data.currentStep, sessionStartStep, elapsed);
   const showHalfwayHint =
     data.phase === "training" && pct >= 50 && pct < 100;
   const showCompletedHint = data.phase === "completed" && !data.isDecision;

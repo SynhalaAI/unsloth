@@ -54,7 +54,7 @@ def _rope_heads_tile(
     CAST_TO_SIN: tl.constexpr,  # compute in sin dtype (fp32 gemma)
     LONG_INDEXING: tl.constexpr,  # int64 offsets past 2**31
     BACKWARD_PASS: tl.constexpr,  # backward (negated sin)
-    BF16_FMA_FP32: tl.constexpr,
+    BF16_FMA_FP32: tl.constexpr,  # bf16 fma in fp32 (XPU aborts on bf16 tl.fma); fixed per device, one variant
 ):
     # Rotates HEADS heads of one (batch, seq) row from X into OUT (OUT may be X: each element is
     # read before it is written by the same program).
@@ -88,7 +88,10 @@ def _rope_heads_tile(
     # x0 * c - x1 * s and x1 * c + x0 * s with the contraction pinned: left to the backend it
     # changes with the tile shape. These are the fma forms the one-head-per-program kernels got.
     # XPU: bf16 tl.fma lowers to llvm.fma.bf16, which aborts on LTS drivers (#21244).
-    widen_bf16: tl.constexpr = BF16_FMA_FP32 and x0.dtype == tl.bfloat16 and c.dtype == tl.bfloat16
+    # Nested, not chained: Triton < 3.4 rejects `A and B and C` inside @triton.jit.
+    widen_bf16: tl.constexpr = (
+        BF16_FMA_FP32 and x0.dtype == tl.bfloat16
+    ) and c.dtype == tl.bfloat16
     if widen_bf16:
         x0 = x0.to(tl.float32)
         x1 = x1.to(tl.float32)
@@ -146,7 +149,7 @@ def _rope_qk_program(
     HEADS_K: tl.constexpr,  # key heads per program
     BLOCK_SIZE: tl.constexpr,  # hd // 2 next pow2
     EVICT_INDICES: tl.constexpr,  # evict-first hint on position ids
-    BF16_FMA_FP32: tl.constexpr,
+    BF16_FMA_FP32: tl.constexpr,  # bf16 fma in fp32 (XPU aborts on bf16 tl.fma); fixed per device, one variant
 ):
     """RoPE is Q x cos + rotate_half(Q) x sin, with minus sin in the backward; one program handles a
     (batch, seq) row and a group of HEADS_Q or HEADS_K heads over half of head_dim, at any
@@ -275,7 +278,7 @@ def _rope_embedding_QK(
     HEADS_K: tl.constexpr,  # key heads per program
     BLOCK_SIZE: tl.constexpr,  # next pow2 of head_dim // 2
     EVICT_INDICES: tl.constexpr,  # evict-first hint on position ids
-    BF16_FMA_FP32: tl.constexpr,
+    BF16_FMA_FP32: tl.constexpr,  # bf16 fma in fp32 (XPU aborts on bf16 tl.fma); fixed per device, one variant
 ):
     """Layout strides as constexprs (fixed per model)."""
     _rope_qk_program(
@@ -360,7 +363,7 @@ def _rope_embedding_QK_strided(
     HEADS_K: tl.constexpr,  # key heads per program
     BLOCK_SIZE: tl.constexpr,  # next pow2 of head_dim // 2
     EVICT_INDICES: tl.constexpr,  # evict-first hint on position ids
-    BF16_FMA_FP32: tl.constexpr,
+    BF16_FMA_FP32: tl.constexpr,  # bf16 fma in fp32 (XPU aborts on bf16 tl.fma); fixed per device, one variant
 ):
     """Runtime layout strides, for strides that depend on seq_len (dK as [b, h, d, s])."""
     _rope_qk_program(
