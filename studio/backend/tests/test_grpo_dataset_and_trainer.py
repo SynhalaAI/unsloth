@@ -352,6 +352,36 @@ def test_reasoning_depth_reward_penalizes_short_answers_and_rewards_real_thinkin
     assert scores == [0.25, -0.75, -0.75, -0.75]
 
 
+def test_reasoning_rewards_recover_stripped_special_tokens_from_completion_ids():
+    class _GemmaTok:
+        def decode(self, ids, skip_special_tokens = False):
+            tokens = {
+                100: "<|channel>",
+                101: "<channel|>",
+                102: "thought\n" + " ".join(f"w{i}" for i in range(25)) + "\n",
+                103: "<answer>42</answer>",
+            }
+            if skip_special_tokens:
+                return "".join(tokens[i] for i in ids if i not in (100, 101))
+            return "".join(tokens[i] for i in ids)
+
+    tok = _GemmaTok()
+    funcs, _ = gr.resolve_grpo_reward_funcs(
+        ["reasoning_format", "reasoning_depth"],
+        reasoning_open_tag = "<|channel>thought",
+        reasoning_close_tag = "<channel|>",
+        tokenizer = tok,
+    )
+    stripped_text = tok.decode([100, 102, 101, 103], skip_special_tokens = True)
+    assert "<|channel>" not in stripped_text
+    assert "<channel|>" not in stripped_text
+
+    fmt_scores = funcs[0](completions = [stripped_text], completion_ids = [[100, 102, 101, 103]])
+    depth_scores = funcs[1](completions = [stripped_text], completion_ids = [[100, 102, 101, 103]])
+    assert fmt_scores == [0.5]
+    assert depth_scores == [0.25]
+
+
 def test_reasoning_format_reward_requires_both_custom_tags():
     with pytest.raises(ValueError, match = "Both grpo_reasoning_open_tag and grpo_reasoning_close_tag"):
         gr.resolve_grpo_reward_funcs(

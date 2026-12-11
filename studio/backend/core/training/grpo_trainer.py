@@ -433,6 +433,7 @@ def setup_grpo_trainer(
         reward_weights = reward_weights,
         reasoning_open_tag = reasoning_open_tag,
         reasoning_close_tag = reasoning_close_tag,
+        tokenizer = _tokenizer_of(processing_class),
     )
 
     _apply_unsloth_patch()

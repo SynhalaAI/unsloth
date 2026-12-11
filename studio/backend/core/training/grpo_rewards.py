@@ -183,30 +183,44 @@ def compile_reasoning_tag_regex(
     )
 
 
+def _decode_raw_completion(tokenizer: Any, ids: Any) -> str:
+    """Decode ``completion_ids`` with ``skip_special_tokens=False`` so special reasoning tags survive."""
+    if tokenizer is None or ids is None or not hasattr(tokenizer, "decode"):
+        return ""
+    try:
+        token_list = ids.tolist() if hasattr(ids, "tolist") else list(ids)
+        decoded = tokenizer.decode(token_list, skip_special_tokens = False)
+        return decoded if isinstance(decoded, str) else ""
+    except Exception:
+        return ""
+
+
 def _extract_reasoning_trace(
     prompt: Any,
     completion: Any,
     pattern: re.Pattern[str],
     open_val: str,
     close_val: str,
+    raw_text: str = "",
 ) -> Tuple[str, str]:
-    """Return ``(reasoning_trace, visible_text)`` handling structured thinking, tags, and prefilled prompts."""
+    """Return ``(reasoning_trace, visible_text)`` handling structured thinking, tags, raw ids, and prefilled prompts."""
     thinking_field, text = extract_thinking_and_content(completion)
     if thinking_field:
         return thinking_field, text
-    match = pattern.search(text)
-    if match:
-        return match.group(1).strip(), text
-    if (
-        open_val
-        and close_val
-        and close_val in text
-        and prompt is not None
-        and open_val in extract_completion_text(prompt)
-    ):
-        before_close = text.partition(close_val)[0].strip()
-        if before_close:
-            return before_close, text
+    for candidate in (text, raw_text):
+        if not candidate:
+            continue
+        match = pattern.search(candidate)
+        if match:
+            return match.group(1).strip(), text
+    if open_val and close_val and prompt is not None:
+        prompt_text = extract_completion_text(prompt)
+        if open_val in prompt_text:
+            for candidate in (text, raw_text):
+                if candidate and close_val in candidate:
+                    before_close = candidate.partition(close_val)[0].strip()
+                    if before_close:
+                        return before_close, text
     return "", text
 
 
@@ -216,6 +230,8 @@ def reasoning_format_reward(
     reasoning_tag_re: Optional[re.Pattern[str]] = None,
     reasoning_open_tag: Optional[str] = None,
     reasoning_close_tag: Optional[str] = None,
+    tokenizer: Any = None,
+    completion_ids: Optional[Sequence[Any]] = None,
     **kwargs: Any,
 ) -> List[float]:
     """Reward structured ``<think>...</think>`` (or custom reasoning tags / ``thinking`` field) + ``<answer>``."""
@@ -224,10 +240,18 @@ def reasoning_format_reward(
     open_val = (reasoning_open_tag or "").strip()
     close_val = (reasoning_close_tag or "").strip()
     prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
+    ids_list = list(completion_ids) if isinstance(completion_ids, (list, tuple)) else None
     rewards: List[float] = []
     for idx, completion in enumerate(completions):
         prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
-        trace, text = _extract_reasoning_trace(prompt, completion, pattern, open_val, close_val)
+        raw_text = (
+            _decode_raw_completion(tokenizer, ids_list[idx])
+            if ids_list is not None and idx < len(ids_list)
+            else ""
+        )
+        trace, text = _extract_reasoning_trace(
+            prompt, completion, pattern, open_val, close_val, raw_text = raw_text
+        )
         has_reasoning = bool(trace)
         has_answer = bool(_ANSWER_TAG_RE.search(text))
         if has_reasoning and has_answer:
@@ -246,6 +270,8 @@ def reasoning_depth_reward(
     reasoning_open_tag: Optional[str] = None,
     reasoning_close_tag: Optional[str] = None,
     min_words: int = 20,
+    tokenizer: Any = None,
+    completion_ids: Optional[Sequence[Any]] = None,
     **kwargs: Any,
 ) -> List[float]:
     """Penalize missing or trivial short-answer thinking; reward substantive non-repetitive reasoning."""
@@ -254,10 +280,18 @@ def reasoning_depth_reward(
     open_val = (reasoning_open_tag or "").strip()
     close_val = (reasoning_close_tag or "").strip()
     prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
+    ids_list = list(completion_ids) if isinstance(completion_ids, (list, tuple)) else None
     rewards: List[float] = []
     for idx, completion in enumerate(completions):
         prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
-        trace, _ = _extract_reasoning_trace(prompt, completion, pattern, open_val, close_val)
+        raw_text = (
+            _decode_raw_completion(tokenizer, ids_list[idx])
+            if ids_list is not None and idx < len(ids_list)
+            else ""
+        )
+        trace, _ = _extract_reasoning_trace(
+            prompt, completion, pattern, open_val, close_val, raw_text = raw_text
+        )
         words = trace.split()
         word_count = len(words)
         unique_ratio = (len(set(words)) / word_count) if word_count > 0 else 0.0
@@ -306,6 +340,7 @@ def resolve_grpo_reward_funcs(
     reward_weights: Optional[Sequence[float]] = None,
     reasoning_open_tag: Optional[str] = None,
     reasoning_close_tag: Optional[str] = None,
+    tokenizer: Any = None,
 ) -> Tuple[List[Callable[..., List[float]]], Optional[List[float]]]:
     """Resolve preset names into TRL-compatible reward callables and optional weights."""
     names = [
@@ -333,6 +368,7 @@ def resolve_grpo_reward_funcs(
                 _tag_re: re.Pattern[str] = tag_re,
                 _open_tag: str = open_val,
                 _close_tag: str = close_val,
+                _tokenizer: Any = tokenizer,
                 **kwargs: Any,
             ) -> List[float]:
                 return reasoning_format_reward(
@@ -341,6 +377,7 @@ def resolve_grpo_reward_funcs(
                     reasoning_tag_re = _tag_re,
                     reasoning_open_tag = _open_tag,
                     reasoning_close_tag = _close_tag,
+                    tokenizer = _tokenizer,
                     **kwargs,
                 )
 
@@ -356,6 +393,7 @@ def resolve_grpo_reward_funcs(
                 _tag_re: re.Pattern[str] = tag_re,
                 _open_tag: str = open_val,
                 _close_tag: str = close_val,
+                _tokenizer: Any = tokenizer,
                 **kwargs: Any,
             ) -> List[float]:
                 return reasoning_depth_reward(
@@ -364,6 +402,7 @@ def resolve_grpo_reward_funcs(
                     reasoning_tag_re = _tag_re,
                     reasoning_open_tag = _open_tag,
                     reasoning_close_tag = _close_tag,
+                    tokenizer = _tokenizer,
                     **kwargs,
                 )
 
