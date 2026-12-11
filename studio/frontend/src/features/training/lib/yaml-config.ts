@@ -187,6 +187,9 @@ export function serializeConfigToYaml(
                 grpo_reasoning_close_tag: state.grpoReasoningCloseTag.trim(),
               }
             : {}),
+          ...(state.grpoEnableThinking !== null
+            ? { grpo_enable_thinking: state.grpoEnableThinking }
+            : {}),
         }
       : {}),
   };

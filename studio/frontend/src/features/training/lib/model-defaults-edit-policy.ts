@@ -79,6 +79,7 @@ export type ModelDefaultsPatch = Partial<
       | "grpoStopStrings"
       | "grpoReasoningOpenTag"
       | "grpoReasoningCloseTag"
+      | "grpoEnableThinking"
     >
   >;
 

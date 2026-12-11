@@ -131,6 +131,7 @@ export function GrpoParams({
   grpoStopStrings,
   grpoReasoningOpenTag,
   grpoReasoningCloseTag,
+  grpoEnableThinking,
   onNumGenerationsChange,
   onMaxCompletionLengthChange,
   onGrpoBetaChange,
@@ -145,6 +146,7 @@ export function GrpoParams({
   onGrpoStopStringsChange,
   onGrpoReasoningOpenTagChange,
   onGrpoReasoningCloseTagChange,
+  onGrpoEnableThinkingChange,
 }: {
   isMac: boolean;
   contextLength: number;
@@ -163,6 +165,7 @@ export function GrpoParams({
   grpoStopStrings: string[];
   grpoReasoningOpenTag: string;
   grpoReasoningCloseTag: string;
+  grpoEnableThinking: boolean | null;
   onNumGenerationsChange: (value: number) => void;
   onMaxCompletionLengthChange: (value: number) => void;
   onGrpoBetaChange: (value: number) => void;
@@ -177,6 +180,7 @@ export function GrpoParams({
   onGrpoStopStringsChange: (value: string[]) => void;
   onGrpoReasoningOpenTagChange: (value: string) => void;
   onGrpoReasoningCloseTagChange: (value: string) => void;
+  onGrpoEnableThinkingChange: (value: boolean | null) => void;
 }): ReactElement {
   const activeLossMeta =
     GRPO_LOSS_TYPE_OPTIONS.find((option) => option.value === grpoLossType) ??
@@ -339,6 +343,35 @@ export function GrpoParams({
                 {n}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+      </ParamsRow>
+
+      <ParamsRow
+        label="Thinking mode"
+        tooltip="Passes enable_thinking via chat_template_kwargs when formatting GRPO prompts (e.g. On for Gemma 4 / Qwen3 thinking). Default uses the model template's own default."
+      >
+        <Select
+          value={
+            grpoEnableThinking === true
+              ? "on"
+              : grpoEnableThinking === false
+                ? "off"
+                : "default"
+          }
+          onValueChange={(value) =>
+            onGrpoEnableThinkingChange(
+              value === "on" ? true : value === "off" ? false : null,
+            )
+          }
+        >
+          <SelectTrigger className="w-40 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">Default (template)</SelectItem>
+            <SelectItem value="on">On (enable_thinking)</SelectItem>
+            <SelectItem value="off">Off</SelectItem>
           </SelectContent>
         </Select>
       </ParamsRow>

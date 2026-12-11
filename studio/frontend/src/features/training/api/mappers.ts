@@ -388,6 +388,7 @@ export function buildTrainingStartPayload(
             config.grpoReasoningOpenTag.trim() || null,
           grpo_reasoning_close_tag:
             config.grpoReasoningCloseTag.trim() || null,
+          grpo_enable_thinking: config.grpoEnableThinking,
         }
       : {}),
     hf_token: hfToken,

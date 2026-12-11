@@ -399,6 +399,10 @@ export function mapBackendModelConfigToTrainingPatch(
   if (typeof training?.grpo_reasoning_close_tag === "string") {
     patch.grpoReasoningCloseTag = training.grpo_reasoning_close_tag.trim();
   }
+  const grpoEnableThinking = toBoolean(training?.grpo_enable_thinking);
+  if (grpoEnableThinking !== undefined) {
+    patch.grpoEnableThinking = grpoEnableThinking;
+  }
 
   const gradientCheckpointing = toGradientCheckpointing(
     training?.gradient_checkpointing,

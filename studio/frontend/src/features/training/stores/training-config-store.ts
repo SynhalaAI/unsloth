@@ -1771,6 +1771,8 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
           setUserEdit({ grpoReasoningOpenTag }),
         setGrpoReasoningCloseTag: (grpoReasoningCloseTag) =>
           setUserEdit({ grpoReasoningCloseTag }),
+        setGrpoEnableThinking: (grpoEnableThinking) =>
+          setUserEdit({ grpoEnableThinking }),
         setOptimizerType: (optimizerType) => setUserEdit({ optimizerType }),
   setWhisperLanguage: (whisperLanguage) => setUserEdit({ whisperLanguage }),
         setLrSchedulerType: (lrSchedulerType) =>

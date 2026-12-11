@@ -366,6 +366,13 @@ class TrainingStartRequest(BaseModel):
             "(e.g. '<channel|>' for Gemma 4). Must be paired with grpo_reasoning_open_tag."
         ),
     )
+    grpo_enable_thinking: Optional[bool] = Field(
+        None,
+        description = (
+            "Optional enable_thinking flag forwarded to chat_template_kwargs during GRPO "
+            "(e.g. True for Gemma 4 / Qwen3 thinking). None uses the chat template default."
+        ),
+    )
     hf_token: Optional[str] = Field(None, description = "HuggingFace token")
     load_in_4bit: bool = Field(True, description = "Load model in 4-bit quantization")
     max_seq_length: int = Field(2048, description = "Maximum sequence length")

@@ -415,6 +415,7 @@ def setup_grpo_trainer(
     stop_strings: Optional[Sequence[str]] = None,
     reasoning_open_tag: Optional[str] = None,
     reasoning_close_tag: Optional[str] = None,
+    enable_thinking: Optional[bool] = None,
 ) -> Any:
     """Build a TRL GRPOTrainer for a Studio run."""
     mismatch = grpo_dataset_mismatch("GRPO", train_dataset)
@@ -471,6 +472,10 @@ def setup_grpo_trainer(
         grpo_overrides["generation_kwargs"] = gen_kwargs
     if resolved_weights is not None:
         grpo_overrides["reward_weights"] = resolved_weights
+    if enable_thinking is not None:
+        template_kwargs = dict(config_kwargs.get("chat_template_kwargs") or {})
+        template_kwargs["enable_thinking"] = bool(enable_thinking)
+        grpo_overrides["chat_template_kwargs"] = template_kwargs
 
     for key, value in grpo_overrides.items():
         if not grpo_fields or key in grpo_fields:
@@ -507,6 +512,10 @@ def setup_grpo_trainer(
 
     trainer_kwargs[_trainer_tokenizer_kwarg(trainer_cls)] = processing_class
     trainer = trainer_cls(**trainer_kwargs)
+    if enable_thinking is not None and grpo_fields and "chat_template_kwargs" not in grpo_fields:
+        existing_kwargs = dict(getattr(trainer, "chat_template_kwargs", None) or {})
+        existing_kwargs["enable_thinking"] = bool(enable_thinking)
+        trainer.chat_template_kwargs = existing_kwargs
     threshold = float(kl_early_stop_threshold or 0.0)
     if threshold > 0.0 and hasattr(trainer, "add_callback"):
         patience = max(1, int(kl_early_stop_patience or 3))

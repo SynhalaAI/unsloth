@@ -47,6 +47,7 @@ export interface TrainingStartRequest {
   grpo_stop_strings?: string[];
   grpo_reasoning_open_tag?: string | null;
   grpo_reasoning_close_tag?: string | null;
+  grpo_enable_thinking?: boolean | null;
   hf_token: string | null;
   model_known_cached?: boolean;
   model_local_path?: string | null;

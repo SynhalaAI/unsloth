@@ -6010,6 +6010,7 @@ def run_training_process(*, event_queue: Any, stop_queue: Any, config: dict) -> 
             grpo_stop_strings = config.get("grpo_stop_strings", ["</answer>"]),
             grpo_reasoning_open_tag = config.get("grpo_reasoning_open_tag"),
             grpo_reasoning_close_tag = config.get("grpo_reasoning_close_tag"),
+            grpo_enable_thinking = config.get("grpo_enable_thinking"),
             is_ocr_training = config.get("is_ocr_training", False),
             resume_from_checkpoint = resume_from_checkpoint,
         )

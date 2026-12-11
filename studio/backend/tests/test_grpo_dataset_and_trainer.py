@@ -339,3 +339,55 @@ def test_reasoning_format_reward_requires_both_custom_tags():
             reasoning_close_tag = "",
         )
 
+
+def test_setup_grpo_trainer_forwards_enable_thinking_to_chat_template_kwargs(monkeypatch):
+    @dataclasses.dataclass
+    class _FakeGRPOConfig:
+        output_dir: str = "out"
+        per_device_train_batch_size: int = 1
+        num_generations: int = 4
+        generation_batch_size: Optional[int] = None
+        max_prompt_length: int = 512
+        max_completion_length: int = 512
+        beta: float = 0.04
+        temperature: float = 0.9
+        epsilon: float = 0.2
+        num_iterations: int = 1
+        loss_type: str = "grpo"
+        use_vllm: bool = False
+        remove_unused_columns: bool = True
+        chat_template_kwargs: Optional[dict] = None
+
+    class _FakeGRPOTrainer:
+        def __init__(self, model, reward_funcs, args, train_dataset, processing_class, eval_dataset=None):
+            self.args = args
+
+    monkeypatch.setattr(gt, "_apply_unsloth_patch", lambda: None)
+    monkeypatch.setattr(gt, "_import_grpo_classes", lambda: (_FakeGRPOTrainer, _FakeGRPOConfig))
+
+    class _FakeTok:
+        pad_token_id = 0
+        eos_token = "<eos>"
+        pad_token = "<eos>"
+        padding_side = "left"
+        chat_template = None
+
+    class _FakeModel:
+        pass
+
+    trainer_on = gt.setup_grpo_trainer(
+        model = _FakeModel(),
+        processing_class = _FakeTok(),
+        train_dataset = [{"prompt": "2+2?"}],
+        enable_thinking = True,
+    )
+    assert trainer_on.args.chat_template_kwargs == {"enable_thinking": True}
+
+    trainer_default = gt.setup_grpo_trainer(
+        model = _FakeModel(),
+        processing_class = _FakeTok(),
+        train_dataset = [{"prompt": "2+2?"}],
+        enable_thinking = None,
+    )
+    assert trainer_default.args.chat_template_kwargs is None
+

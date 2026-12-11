@@ -352,6 +352,7 @@ def _build_training_worker_config(values: dict[str, Any]) -> dict[str, Any]:
         "grpo_stop_strings": values.get("grpo_stop_strings", ["</answer>"]),
         "grpo_reasoning_open_tag": values.get("grpo_reasoning_open_tag") or None,
         "grpo_reasoning_close_tag": values.get("grpo_reasoning_close_tag") or None,
+        "grpo_enable_thinking": values.get("grpo_enable_thinking"),
         "prefer_native_alpaca": values.get("prefer_native_alpaca", False),
         "subset": values.get("subset"),
         "train_split": values.get("train_split", "train"),

@@ -163,6 +163,7 @@ export interface TrainingConfigState {
   grpoStopStrings: string[];
   grpoReasoningOpenTag: string;
   grpoReasoningCloseTag: string;
+  grpoEnableThinking: boolean | null;
   optimizerType: string;
   lrSchedulerType: string;
   loraRank: number;
@@ -359,6 +360,7 @@ export interface TrainingConfigActions {
   setGrpoStopStrings: (value: string[]) => void;
   setGrpoReasoningOpenTag: (value: string) => void;
   setGrpoReasoningCloseTag: (value: string) => void;
+  setGrpoEnableThinking: (value: boolean | null) => void;
   setOptimizerType: (value: string) => void;
   setWhisperLanguage: (value: string | null) => void;
   setLrSchedulerType: (value: string) => void;

@@ -231,6 +231,7 @@ export function TrainingHyperparametersSection({
       grpoStopStrings: state.grpoStopStrings,
       grpoReasoningOpenTag: state.grpoReasoningOpenTag,
       grpoReasoningCloseTag: state.grpoReasoningCloseTag,
+      grpoEnableThinking: state.grpoEnableThinking,
       isDecision: state.modelType === "decision",
       isCpt: state.trainingMethod === "cpt",
       isEmbedding: state.isEmbeddingModel || state.modelType === "embeddings",
@@ -269,6 +270,7 @@ export function TrainingHyperparametersSection({
       setGrpoStopStrings: state.setGrpoStopStrings,
       setGrpoReasoningOpenTag: state.setGrpoReasoningOpenTag,
       setGrpoReasoningCloseTag: state.setGrpoReasoningCloseTag,
+      setGrpoEnableThinking: state.setGrpoEnableThinking,
       setOptimizerType: state.setOptimizerType,
       setLrSchedulerType: state.setLrSchedulerType,
       setBatchSize: state.setBatchSize,
@@ -616,6 +618,7 @@ export function TrainingHyperparametersSection({
                       grpoStopStrings={store.grpoStopStrings}
                       grpoReasoningOpenTag={store.grpoReasoningOpenTag}
                       grpoReasoningCloseTag={store.grpoReasoningCloseTag}
+                      grpoEnableThinking={store.grpoEnableThinking}
                       onNumGenerationsChange={store.setGrpoNumGenerations}
                       onMaxCompletionLengthChange={
                         store.setGrpoMaxCompletionLength
@@ -639,6 +642,9 @@ export function TrainingHyperparametersSection({
                       }
                       onGrpoReasoningCloseTagChange={
                         store.setGrpoReasoningCloseTag
+                      }
+                      onGrpoEnableThinkingChange={
+                        store.setGrpoEnableThinking
                       }
                     />
                   )}
