@@ -294,3 +294,48 @@ def test_grpo_stop_strings_ignores_prompt_and_stops_on_completion():
     step2 = torch.tensor([[1, 2, 3, 4, 5, 3], [1, 2, 3, 4, 3, 5]])
     res2 = criteria(step2)
     assert res2.tolist() == [True, True]
+
+
+def test_reasoning_format_reward_supports_custom_gemma_tags():
+    funcs, _ = gr.resolve_grpo_reward_funcs(
+        ["reasoning_format"],
+        reasoning_open_tag = "<|channel>thought",
+        reasoning_close_tag = "<channel|>",
+    )
+    assert len(funcs) == 1
+    assert funcs[0].__name__ == "reasoning_format_reward"
+
+    scores = funcs[0](
+        completions = [
+            "<|channel>thought\nStep 1\n<channel|><answer>42</answer>",
+            "<|channel>thought\nOnly thought<channel|>",
+            "<think>Default tag should not match custom</think><answer>42</answer>",
+            "No tags",
+        ]
+    )
+    assert scores == [0.5, 0.2, 0.2, 0.0]
+
+    # Prompt-prefilled open tag (Gemma 4 chat template) and structured msg["thinking"] field
+    prefill_scores = funcs[0](
+        prompts = [
+            [{"role": "user", "content": "2+2?"}],
+            [{"role": "user", "content": "<|channel>thought"}],
+            [{"role": "user", "content": "<|channel>thought"}],
+        ],
+        completions = [
+            [{"role": "assistant", "thinking": "2+2 is 4", "content": "<answer>4</answer>"}],
+            "Step 1\n<channel|><answer>4</answer>",
+            "<channel|><answer>4</answer>",
+        ],
+    )
+    assert prefill_scores == [0.5, 0.5, 0.2]
+
+
+def test_reasoning_format_reward_requires_both_custom_tags():
+    with pytest.raises(ValueError, match = "Both grpo_reasoning_open_tag and grpo_reasoning_close_tag"):
+        gr.resolve_grpo_reward_funcs(
+            ["reasoning_format"],
+            reasoning_open_tag = "<|channel>thought",
+            reasoning_close_tag = "",
+        )
+

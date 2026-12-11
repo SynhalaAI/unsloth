@@ -71,6 +71,8 @@ interface BackendTrainingDefaults {
   grpo_kl_early_stop_threshold?: number;
   grpo_kl_early_stop_patience?: number;
   grpo_stop_strings?: string[];
+  grpo_reasoning_open_tag?: string | null;
+  grpo_reasoning_close_tag?: string | null;
 }
 
 interface BackendLoraDefaults {

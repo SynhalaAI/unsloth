@@ -161,6 +161,8 @@ export interface TrainingConfigState {
   grpoKlEarlyStopThreshold: number;
   grpoKlEarlyStopPatience: number;
   grpoStopStrings: string[];
+  grpoReasoningOpenTag: string;
+  grpoReasoningCloseTag: string;
   optimizerType: string;
   lrSchedulerType: string;
   loraRank: number;
@@ -355,6 +357,8 @@ export interface TrainingConfigActions {
   setGrpoKlEarlyStopThreshold: (value: number) => void;
   setGrpoKlEarlyStopPatience: (value: number) => void;
   setGrpoStopStrings: (value: string[]) => void;
+  setGrpoReasoningOpenTag: (value: string) => void;
+  setGrpoReasoningCloseTag: (value: string) => void;
   setOptimizerType: (value: string) => void;
   setWhisperLanguage: (value: string | null) => void;
   setLrSchedulerType: (value: string) => void;

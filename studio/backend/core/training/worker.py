@@ -6008,6 +6008,8 @@ def run_training_process(*, event_queue: Any, stop_queue: Any, config: dict) -> 
             grpo_kl_early_stop_threshold = config.get("grpo_kl_early_stop_threshold", 0.0),
             grpo_kl_early_stop_patience = config.get("grpo_kl_early_stop_patience", 3),
             grpo_stop_strings = config.get("grpo_stop_strings", ["</answer>"]),
+            grpo_reasoning_open_tag = config.get("grpo_reasoning_open_tag"),
+            grpo_reasoning_close_tag = config.get("grpo_reasoning_close_tag"),
             is_ocr_training = config.get("is_ocr_training", False),
             resume_from_checkpoint = resume_from_checkpoint,
         )

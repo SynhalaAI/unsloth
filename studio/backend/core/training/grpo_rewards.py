@@ -38,23 +38,36 @@ _TARGET_KWARG_KEYS = (
 )
 
 
-def extract_completion_text(completion: Any) -> str:
-    """Normalize a TRL completion (plain string or conversational message list) to text."""
-    if isinstance(completion, str):
-        return completion
-    if isinstance(completion, dict):
-        return str(completion.get("content", completion.get("value", "")))
+def extract_thinking_and_content(completion: Any) -> Tuple[str, str]:
+    """Extract optional structured ``thinking`` and visible ``content`` from a completion."""
     if isinstance(completion, (list, tuple)):
-        parts: List[str] = []
+        thinking_parts: List[str] = []
+        content_parts: List[str] = []
         for item in completion:
             if isinstance(item, dict):
+                thinking = item.get("thinking")
+                if thinking is not None and str(thinking).strip():
+                    thinking_parts.append(str(thinking).strip())
                 content = item.get("content", item.get("value", ""))
                 if content is not None:
-                    parts.append(str(content))
+                    content_parts.append(str(content))
             elif isinstance(item, str):
-                parts.append(item)
-        return "\n".join(parts)
-    return str(completion or "")
+                content_parts.append(item)
+        return "\n".join(thinking_parts), "\n".join(content_parts)
+    if isinstance(completion, dict):
+        thinking = completion.get("thinking")
+        content = completion.get("content", completion.get("value", ""))
+        return (
+            str(thinking).strip() if thinking is not None else "",
+            str(content) if content is not None else "",
+        )
+    return "", str(completion or "")
+
+
+def extract_completion_text(completion: Any) -> str:
+    """Normalize a TRL completion (plain string or conversational message list) to text."""
+    _, content = extract_thinking_and_content(completion)
+    return content
 
 
 def _extract_boxed(text: str) -> Optional[str]:
@@ -150,17 +163,54 @@ def answer_format_reward(
     return rewards
 
 
+def compile_reasoning_tag_regex(
+    open_tag: Optional[str] = None,
+    close_tag: Optional[str] = None,
+) -> re.Pattern[str]:
+    """Compile a reasoning-block regex from custom tags, or return the default ``<think>``/``<reasoning>`` pattern."""
+    open_val = (open_tag or "").strip()
+    close_val = (close_tag or "").strip()
+    if not open_val and not close_val:
+        return _REASONING_TAG_RE
+    if not open_val or not close_val:
+        raise ValueError(
+            "Both grpo_reasoning_open_tag and grpo_reasoning_close_tag must be provided together."
+        )
+    return re.compile(
+        f"{re.escape(open_val)}(.*?){re.escape(close_val)}",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+
 def reasoning_format_reward(
     prompts: Any = None,
     completions: Sequence[Any] = (),
+    reasoning_tag_re: Optional[re.Pattern[str]] = None,
+    reasoning_open_tag: Optional[str] = None,
+    reasoning_close_tag: Optional[str] = None,
     **kwargs: Any,
 ) -> List[float]:
-    """Reward structured ``<think>...</think>`` (or ``<reasoning>...</reasoning>``) + ``<answer>``."""
-    del prompts, kwargs
+    """Reward structured ``<think>...</think>`` (or custom reasoning tags / ``thinking`` field) + ``<answer>``."""
+    del kwargs
+    pattern = reasoning_tag_re or _REASONING_TAG_RE
+    open_val = (reasoning_open_tag or "").strip()
+    close_val = (reasoning_close_tag or "").strip()
+    prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
     rewards: List[float] = []
-    for completion in completions:
-        text = extract_completion_text(completion)
-        has_reasoning = bool(_REASONING_TAG_RE.search(text))
+    for idx, completion in enumerate(completions):
+        thinking_field, text = extract_thinking_and_content(completion)
+        has_reasoning = bool(thinking_field) or bool(pattern.search(text))
+        if (
+            not has_reasoning
+            and open_val
+            and close_val
+            and close_val in text
+            and prompt_list is not None
+            and idx < len(prompt_list)
+            and open_val in extract_completion_text(prompt_list[idx])
+        ):
+            before_close = text.partition(close_val)[0].strip()
+            has_reasoning = bool(before_close)
         has_answer = bool(_ANSWER_TAG_RE.search(text))
         if has_reasoning and has_answer:
             rewards.append(0.5)
@@ -204,6 +254,8 @@ _REWARD_REGISTRY: Dict[str, Callable[..., List[float]]] = {
 def resolve_grpo_reward_funcs(
     reward_names: Optional[Sequence[str]] = None,
     reward_weights: Optional[Sequence[float]] = None,
+    reasoning_open_tag: Optional[str] = None,
+    reasoning_close_tag: Optional[str] = None,
 ) -> Tuple[List[Callable[..., List[float]]], Optional[List[float]]]:
     """Resolve preset names into TRL-compatible reward callables and optional weights."""
     names = [
@@ -214,8 +266,37 @@ def resolve_grpo_reward_funcs(
     if not names:
         names = list(DEFAULT_GRPO_REWARD_FUNCS)
 
+    open_val = (reasoning_open_tag or "").strip()
+    close_val = (reasoning_close_tag or "").strip()
+    custom_reasoning_re: Optional[re.Pattern[str]] = None
+    if open_val or close_val:
+        custom_reasoning_re = compile_reasoning_tag_regex(open_val, close_val)
+
     funcs: List[Callable[..., List[float]]] = []
     for name in names:
+        if name == "reasoning_format" and custom_reasoning_re is not None:
+            tag_re = custom_reasoning_re
+
+            def _custom_reasoning_format_reward(
+                prompts: Any = None,
+                completions: Sequence[Any] = (),
+                _tag_re: re.Pattern[str] = tag_re,
+                _open_tag: str = open_val,
+                _close_tag: str = close_val,
+                **kwargs: Any,
+            ) -> List[float]:
+                return reasoning_format_reward(
+                    prompts = prompts,
+                    completions = completions,
+                    reasoning_tag_re = _tag_re,
+                    reasoning_open_tag = _open_tag,
+                    reasoning_close_tag = _close_tag,
+                    **kwargs,
+                )
+
+            _custom_reasoning_format_reward.__name__ = "reasoning_format_reward"
+            funcs.append(_custom_reasoning_format_reward)
+            continue
         fn = _REWARD_REGISTRY.get(name)
         if fn is None:
             raise ValueError(

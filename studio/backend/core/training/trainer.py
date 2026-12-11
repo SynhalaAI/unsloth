@@ -5974,6 +5974,8 @@ class UnslothTrainer:
                             self._update_progress(status_message = msg),
                         ),
                         stop_strings = training_args.get("grpo_stop_strings"),
+                        reasoning_open_tag = training_args.get("grpo_reasoning_open_tag"),
+                        reasoning_close_tag = training_args.get("grpo_reasoning_close_tag"),
                     )
                 else:
                     sft_args = build_training_args(SFTConfig, **config_args)

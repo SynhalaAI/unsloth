@@ -180,6 +180,13 @@ export function serializeConfigToYaml(
           grpo_kl_early_stop_threshold: state.grpoKlEarlyStopThreshold,
           grpo_kl_early_stop_patience: state.grpoKlEarlyStopPatience,
           grpo_stop_strings: state.grpoStopStrings,
+          ...(state.grpoReasoningOpenTag.trim() &&
+          state.grpoReasoningCloseTag.trim()
+            ? {
+                grpo_reasoning_open_tag: state.grpoReasoningOpenTag.trim(),
+                grpo_reasoning_close_tag: state.grpoReasoningCloseTag.trim(),
+              }
+            : {}),
         }
       : {}),
   };

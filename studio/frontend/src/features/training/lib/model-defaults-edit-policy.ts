@@ -77,6 +77,8 @@ export type ModelDefaultsPatch = Partial<
       | "grpoKlEarlyStopThreshold"
       | "grpoKlEarlyStopPatience"
       | "grpoStopStrings"
+      | "grpoReasoningOpenTag"
+      | "grpoReasoningCloseTag"
     >
   >;
 

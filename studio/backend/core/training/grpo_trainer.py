@@ -413,6 +413,8 @@ def setup_grpo_trainer(
     kl_early_stop_patience: int = 3,
     on_kl_early_stop: Optional[Callable[[str], None]] = None,
     stop_strings: Optional[Sequence[str]] = None,
+    reasoning_open_tag: Optional[str] = None,
+    reasoning_close_tag: Optional[str] = None,
 ) -> Any:
     """Build a TRL GRPOTrainer for a Studio run."""
     mismatch = grpo_dataset_mismatch("GRPO", train_dataset)
@@ -428,6 +430,8 @@ def setup_grpo_trainer(
     resolved_rewards, resolved_weights = resolve_grpo_reward_funcs(
         reward_funcs or DEFAULT_GRPO_REWARD_FUNCS,
         reward_weights = reward_weights,
+        reasoning_open_tag = reasoning_open_tag,
+        reasoning_close_tag = reasoning_close_tag,
     )
 
     _apply_unsloth_patch()

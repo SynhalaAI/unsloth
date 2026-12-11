@@ -61,7 +61,7 @@ export const GRPO_REWARD_OPTIONS: ReadonlyArray<{
     value: "reasoning_format",
     label: "Reasoning + answer tags",
     description:
-      "Rewards <think>...</think> (or <reasoning>) paired with <answer>...</answer>.",
+      "Rewards <think>...</think> (or custom reasoning tags) paired with <answer>...</answer>.",
   },
   {
     value: "conciseness",
@@ -73,6 +73,32 @@ export const GRPO_REWARD_OPTIONS: ReadonlyArray<{
 const NUM_GENERATION_PRESETS = [2, 4, 8, 16];
 const COMPLETION_LENGTH_PRESETS = [128, 256, 512, 1024, 2048, 4096];
 const ITERATION_PRESETS = [1, 2, 3, 4];
+
+const REASONING_TAG_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  openTag: string;
+  closeTag: string;
+}> = [
+  {
+    id: "default",
+    label: "Default (<think> / <reasoning>)",
+    openTag: "",
+    closeTag: "",
+  },
+  {
+    id: "gemma4",
+    label: "Gemma 4 (<|channel>thought ... <channel|>)",
+    openTag: "<|channel>thought",
+    closeTag: "<channel|>",
+  },
+  {
+    id: "inkling2",
+    label: "Inkling 2 (<|content_thinking|> ... <|end_message|>)",
+    openTag: "<|content_thinking|>",
+    closeTag: "<|end_message|>",
+  },
+];
 
 export function formatGrpoLossTypeLabel(value: string | undefined): string {
   switch ((value ?? "").trim().toLowerCase()) {
@@ -103,6 +129,8 @@ export function GrpoParams({
   grpoKlEarlyStopThreshold,
   grpoKlEarlyStopPatience,
   grpoStopStrings,
+  grpoReasoningOpenTag,
+  grpoReasoningCloseTag,
   onNumGenerationsChange,
   onMaxCompletionLengthChange,
   onGrpoBetaChange,
@@ -115,6 +143,8 @@ export function GrpoParams({
   onGrpoKlEarlyStopThresholdChange,
   onGrpoKlEarlyStopPatienceChange,
   onGrpoStopStringsChange,
+  onGrpoReasoningOpenTagChange,
+  onGrpoReasoningCloseTagChange,
 }: {
   isMac: boolean;
   contextLength: number;
@@ -131,6 +161,8 @@ export function GrpoParams({
   grpoKlEarlyStopThreshold: number;
   grpoKlEarlyStopPatience: number;
   grpoStopStrings: string[];
+  grpoReasoningOpenTag: string;
+  grpoReasoningCloseTag: string;
   onNumGenerationsChange: (value: number) => void;
   onMaxCompletionLengthChange: (value: number) => void;
   onGrpoBetaChange: (value: number) => void;
@@ -143,6 +175,8 @@ export function GrpoParams({
   onGrpoKlEarlyStopThresholdChange: (value: number) => void;
   onGrpoKlEarlyStopPatienceChange: (value: number) => void;
   onGrpoStopStringsChange: (value: string[]) => void;
+  onGrpoReasoningOpenTagChange: (value: string) => void;
+  onGrpoReasoningCloseTagChange: (value: string) => void;
 }): ReactElement {
   const activeLossMeta =
     GRPO_LOSS_TYPE_OPTIONS.find((option) => option.value === grpoLossType) ??
@@ -343,6 +377,83 @@ export function GrpoParams({
           })}
         </div>
       </div>
+
+      {grpoRewardFuncs.includes("reasoning_format") && (
+        <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/20 p-2.5">
+          <ParamsRow
+            label="Reasoning tags"
+            tooltip="Tags checked by the Reasoning + answer reward. Leave blank for default <think> / <reasoning>, or pick a model preset like Gemma 4."
+          >
+            <Select
+              value={
+                REASONING_TAG_PRESETS.find(
+                  (preset) =>
+                    preset.openTag === grpoReasoningOpenTag.trim() &&
+                    preset.closeTag === grpoReasoningCloseTag.trim(),
+                )?.id ?? "custom"
+              }
+              onValueChange={(presetId) => {
+                const preset = REASONING_TAG_PRESETS.find(
+                  (item) => item.id === presetId,
+                );
+                if (preset) {
+                  onGrpoReasoningOpenTagChange(preset.openTag);
+                  onGrpoReasoningCloseTagChange(preset.closeTag);
+                }
+              }}
+            >
+              <SelectTrigger className="w-48 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REASONING_TAG_PRESETS.map((preset) => (
+                  <SelectItem key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Custom</SelectItem>
+              </SelectContent>
+            </Select>
+          </ParamsRow>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-1">
+              <span className="text-ui-11p5 text-muted-foreground">
+                Open tag
+              </span>
+              <Input
+                type="text"
+                placeholder="<think>"
+                value={grpoReasoningOpenTag}
+                onChange={(event) =>
+                  onGrpoReasoningOpenTagChange(event.target.value)
+                }
+                className="font-mono text-xs"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-ui-11p5 text-muted-foreground">
+                Close tag
+              </span>
+              <Input
+                type="text"
+                placeholder="</think>"
+                value={grpoReasoningCloseTag}
+                onChange={(event) =>
+                  onGrpoReasoningCloseTagChange(event.target.value)
+                }
+                className="font-mono text-xs"
+              />
+            </div>
+          </div>
+          {Boolean(grpoReasoningOpenTag.trim()) !==
+            Boolean(grpoReasoningCloseTag.trim()) && (
+            <p className="text-ui-11p5 text-destructive">
+              Enter both an open tag and a close tag, or leave both blank for
+              default.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1">
         <ParamsRow

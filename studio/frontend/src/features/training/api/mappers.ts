@@ -384,6 +384,10 @@ export function buildTrainingStartPayload(
           grpo_kl_early_stop_threshold: config.grpoKlEarlyStopThreshold,
           grpo_kl_early_stop_patience: config.grpoKlEarlyStopPatience,
           grpo_stop_strings: config.grpoStopStrings,
+          grpo_reasoning_open_tag:
+            config.grpoReasoningOpenTag.trim() || null,
+          grpo_reasoning_close_tag:
+            config.grpoReasoningCloseTag.trim() || null,
         }
       : {}),
     hf_token: hfToken,

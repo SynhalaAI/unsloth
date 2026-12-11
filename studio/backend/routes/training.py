@@ -2795,6 +2795,8 @@ async def _admit_training_request(
         "grpo_kl_early_stop_threshold": request.grpo_kl_early_stop_threshold,
         "grpo_kl_early_stop_patience": request.grpo_kl_early_stop_patience,
         "grpo_stop_strings": list(request.grpo_stop_strings),
+        "grpo_reasoning_open_tag": request.grpo_reasoning_open_tag,
+        "grpo_reasoning_close_tag": request.grpo_reasoning_close_tag,
         # A checkpoint created before native Alpaca used the legacy format even in Auto.
         "prefer_native_alpaca": resume_run is None
         or training_run_config(resume_run).get("prefer_native_alpaca", False),

@@ -1767,6 +1767,10 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
           setUserEdit({ grpoKlEarlyStopPatience }),
         setGrpoStopStrings: (grpoStopStrings) =>
           setUserEdit({ grpoStopStrings }),
+        setGrpoReasoningOpenTag: (grpoReasoningOpenTag) =>
+          setUserEdit({ grpoReasoningOpenTag }),
+        setGrpoReasoningCloseTag: (grpoReasoningCloseTag) =>
+          setUserEdit({ grpoReasoningCloseTag }),
         setOptimizerType: (optimizerType) => setUserEdit({ optimizerType }),
   setWhisperLanguage: (whisperLanguage) => setUserEdit({ whisperLanguage }),
         setLrSchedulerType: (lrSchedulerType) =>

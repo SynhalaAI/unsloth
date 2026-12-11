@@ -350,6 +350,22 @@ class TrainingStartRequest(BaseModel):
         default_factory = lambda: ["</answer>"],
         description = "Optional stop strings that end GRPO completion generation early (e.g. ['</answer>'])",
     )
+    grpo_reasoning_open_tag: Optional[str] = Field(
+        None,
+        max_length = 128,
+        description = (
+            "Optional custom opening reasoning tag for GRPO reasoning_format reward "
+            "(e.g. '<|channel>thought' for Gemma 4). None uses <think> / <reasoning>."
+        ),
+    )
+    grpo_reasoning_close_tag: Optional[str] = Field(
+        None,
+        max_length = 128,
+        description = (
+            "Optional custom closing reasoning tag for GRPO reasoning_format reward "
+            "(e.g. '<channel|>' for Gemma 4). Must be paired with grpo_reasoning_open_tag."
+        ),
+    )
     hf_token: Optional[str] = Field(None, description = "HuggingFace token")
     load_in_4bit: bool = Field(True, description = "Load model in 4-bit quantization")
     max_seq_length: int = Field(2048, description = "Maximum sequence length")
@@ -1085,6 +1101,18 @@ class TrainingStartRequest(BaseModel):
             raise ValueError(
                 "offload_layers needs gradient checkpointing: set gradient_checkpointing to "
                 "'unsloth' or 'true', or offload_layers to 0."
+            )
+        return self
+
+    @model_validator(mode = "after")
+    def _validate_grpo_reasoning_tags(self) -> "TrainingStartRequest":
+        open_tag = (self.grpo_reasoning_open_tag or "").strip() or None
+        close_tag = (self.grpo_reasoning_close_tag or "").strip() or None
+        self.grpo_reasoning_open_tag = open_tag
+        self.grpo_reasoning_close_tag = close_tag
+        if bool(open_tag) != bool(close_tag):
+            raise ValueError(
+                "grpo_reasoning_open_tag and grpo_reasoning_close_tag must both be set when customizing reasoning tags."
             )
         return self
 

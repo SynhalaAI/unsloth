@@ -191,6 +191,8 @@ export const DEFAULT_HYPERPARAMS = {
   grpoKlEarlyStopThreshold: 0.0,
   grpoKlEarlyStopPatience: 3,
   grpoStopStrings: ["</answer>"] as string[],
+  grpoReasoningOpenTag: "",
+  grpoReasoningCloseTag: "",
   batchSize: 4,
   gradientAccumulation: 8,
   weightDecay: 0.001,

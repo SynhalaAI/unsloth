@@ -51,6 +51,8 @@ export const TRAINING_FIELD_ROUTE: Record<keyof TrainingStartRequest, "openai" |
   grpo_kl_early_stop_threshold: "extra",
   grpo_kl_early_stop_patience: "extra",
   grpo_stop_strings: "extra",
+  grpo_reasoning_open_tag: "extra",
+  grpo_reasoning_close_tag: "extra",
   load_in_4bit: "extra",
   max_seq_length: "extra",
   vision_image_size: "extra",

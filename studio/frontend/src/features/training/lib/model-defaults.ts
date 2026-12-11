@@ -393,6 +393,12 @@ export function mapBackendModelConfigToTrainingPatch(
       .map((item) => item.trim())
       .filter((item) => item.length > 0);
   }
+  if (typeof training?.grpo_reasoning_open_tag === "string") {
+    patch.grpoReasoningOpenTag = training.grpo_reasoning_open_tag.trim();
+  }
+  if (typeof training?.grpo_reasoning_close_tag === "string") {
+    patch.grpoReasoningCloseTag = training.grpo_reasoning_close_tag.trim();
+  }
 
   const gradientCheckpointing = toGradientCheckpointing(
     training?.gradient_checkpointing,

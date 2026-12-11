@@ -229,6 +229,8 @@ export function TrainingHyperparametersSection({
       grpoKlEarlyStopThreshold: state.grpoKlEarlyStopThreshold,
       grpoKlEarlyStopPatience: state.grpoKlEarlyStopPatience,
       grpoStopStrings: state.grpoStopStrings,
+      grpoReasoningOpenTag: state.grpoReasoningOpenTag,
+      grpoReasoningCloseTag: state.grpoReasoningCloseTag,
       isDecision: state.modelType === "decision",
       isCpt: state.trainingMethod === "cpt",
       isEmbedding: state.isEmbeddingModel || state.modelType === "embeddings",
@@ -265,6 +267,8 @@ export function TrainingHyperparametersSection({
       setGrpoKlEarlyStopThreshold: state.setGrpoKlEarlyStopThreshold,
       setGrpoKlEarlyStopPatience: state.setGrpoKlEarlyStopPatience,
       setGrpoStopStrings: state.setGrpoStopStrings,
+      setGrpoReasoningOpenTag: state.setGrpoReasoningOpenTag,
+      setGrpoReasoningCloseTag: state.setGrpoReasoningCloseTag,
       setOptimizerType: state.setOptimizerType,
       setLrSchedulerType: state.setLrSchedulerType,
       setBatchSize: state.setBatchSize,
@@ -610,6 +614,8 @@ export function TrainingHyperparametersSection({
                       grpoKlEarlyStopThreshold={store.grpoKlEarlyStopThreshold}
                       grpoKlEarlyStopPatience={store.grpoKlEarlyStopPatience}
                       grpoStopStrings={store.grpoStopStrings}
+                      grpoReasoningOpenTag={store.grpoReasoningOpenTag}
+                      grpoReasoningCloseTag={store.grpoReasoningCloseTag}
                       onNumGenerationsChange={store.setGrpoNumGenerations}
                       onMaxCompletionLengthChange={
                         store.setGrpoMaxCompletionLength
@@ -628,6 +634,12 @@ export function TrainingHyperparametersSection({
                         store.setGrpoKlEarlyStopPatience
                       }
                       onGrpoStopStringsChange={store.setGrpoStopStrings}
+                      onGrpoReasoningOpenTagChange={
+                        store.setGrpoReasoningOpenTag
+                      }
+                      onGrpoReasoningCloseTagChange={
+                        store.setGrpoReasoningCloseTag
+                      }
                     />
                   )}
                   <ParamsRow
