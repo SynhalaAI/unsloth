@@ -39,7 +39,11 @@ export interface TrainingStartRequest {
   grpo_num_iterations?: number;
   grpo_loss_type?: "grpo" | "bnpo" | "dr_grpo" | "dapo";
   grpo_reward_funcs?: Array<
-    "answer_match" | "answer_format" | "reasoning_format" | "conciseness"
+    | "answer_match"
+    | "answer_format"
+    | "reasoning_format"
+    | "reasoning_depth"
+    | "conciseness"
   >;
   grpo_use_vllm?: boolean;
   grpo_kl_early_stop_threshold?: number;

@@ -10,6 +10,7 @@ export type GrpoRewardFunc =
   | "answer_match"
   | "answer_format"
   | "reasoning_format"
+  | "reasoning_depth"
   | "conciseness";
 
 export function isTrainingMethod(value: unknown): value is TrainingMethod {

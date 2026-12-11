@@ -64,6 +64,12 @@ export const GRPO_REWARD_OPTIONS: ReadonlyArray<{
       "Rewards <think>...</think> (or custom reasoning tags) paired with <answer>...</answer>.",
   },
   {
+    value: "reasoning_depth",
+    label: "Substantive thinking (anti-shortcut)",
+    description:
+      "Penalizes skipped or <20-word thinking (-0.75) and rewards genuine non-repetitive reasoning (+0.25).",
+  },
+  {
     value: "conciseness",
     label: "Conciseness",
     description: "Rewards non-empty completions without repetitive loops.",
@@ -411,7 +417,8 @@ export function GrpoParams({
         </div>
       </div>
 
-      {grpoRewardFuncs.includes("reasoning_format") && (
+      {(grpoRewardFuncs.includes("reasoning_format") ||
+        grpoRewardFuncs.includes("reasoning_depth")) && (
         <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/20 p-2.5">
           <ParamsRow
             label="Reasoning tags"

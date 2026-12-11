@@ -331,6 +331,27 @@ def test_reasoning_format_reward_supports_custom_gemma_tags():
     assert prefill_scores == [0.5, 0.5, 0.2]
 
 
+def test_reasoning_depth_reward_penalizes_short_answers_and_rewards_real_thinking():
+    funcs, _ = gr.resolve_grpo_reward_funcs(
+        ["reasoning_depth"],
+        reasoning_open_tag = "<|channel>thought",
+        reasoning_close_tag = "<channel|>",
+    )
+    assert funcs[0].__name__ == "reasoning_depth_reward"
+
+    real_thinking = " ".join(f"step{i}" for i in range(24))
+    repetitive_thinking = " ".join(["ok"] * 25)
+    scores = funcs[0](
+        completions = [
+            f"<|channel>thought\n{real_thinking}\n<channel|><answer>42</answer>",
+            "<|channel>thought\nshort note\n<channel|><answer>42</answer>",
+            "<answer>42</answer>",
+            f"<|channel>thought\n{repetitive_thinking}\n<channel|><answer>42</answer>",
+        ]
+    )
+    assert scores == [0.25, -0.75, -0.75, -0.75]
+
+
 def test_reasoning_format_reward_requires_both_custom_tags():
     with pytest.raises(ValueError, match = "Both grpo_reasoning_open_tag and grpo_reasoning_close_tag"):
         gr.resolve_grpo_reward_funcs(

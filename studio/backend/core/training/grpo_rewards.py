@@ -17,6 +17,7 @@ GRPO_REWARD_PRESETS = (
     "answer_match",
     "answer_format",
     "reasoning_format",
+    "reasoning_depth",
     "conciseness",
 )
 
@@ -182,6 +183,33 @@ def compile_reasoning_tag_regex(
     )
 
 
+def _extract_reasoning_trace(
+    prompt: Any,
+    completion: Any,
+    pattern: re.Pattern[str],
+    open_val: str,
+    close_val: str,
+) -> Tuple[str, str]:
+    """Return ``(reasoning_trace, visible_text)`` handling structured thinking, tags, and prefilled prompts."""
+    thinking_field, text = extract_thinking_and_content(completion)
+    if thinking_field:
+        return thinking_field, text
+    match = pattern.search(text)
+    if match:
+        return match.group(1).strip(), text
+    if (
+        open_val
+        and close_val
+        and close_val in text
+        and prompt is not None
+        and open_val in extract_completion_text(prompt)
+    ):
+        before_close = text.partition(close_val)[0].strip()
+        if before_close:
+            return before_close, text
+    return "", text
+
+
 def reasoning_format_reward(
     prompts: Any = None,
     completions: Sequence[Any] = (),
@@ -198,19 +226,9 @@ def reasoning_format_reward(
     prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
     rewards: List[float] = []
     for idx, completion in enumerate(completions):
-        thinking_field, text = extract_thinking_and_content(completion)
-        has_reasoning = bool(thinking_field) or bool(pattern.search(text))
-        if (
-            not has_reasoning
-            and open_val
-            and close_val
-            and close_val in text
-            and prompt_list is not None
-            and idx < len(prompt_list)
-            and open_val in extract_completion_text(prompt_list[idx])
-        ):
-            before_close = text.partition(close_val)[0].strip()
-            has_reasoning = bool(before_close)
+        prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
+        trace, text = _extract_reasoning_trace(prompt, completion, pattern, open_val, close_val)
+        has_reasoning = bool(trace)
         has_answer = bool(_ANSWER_TAG_RE.search(text))
         if has_reasoning and has_answer:
             rewards.append(0.5)
@@ -218,6 +236,37 @@ def reasoning_format_reward(
             rewards.append(0.2)
         else:
             rewards.append(0.0)
+    return rewards
+
+
+def reasoning_depth_reward(
+    prompts: Any = None,
+    completions: Sequence[Any] = (),
+    reasoning_tag_re: Optional[re.Pattern[str]] = None,
+    reasoning_open_tag: Optional[str] = None,
+    reasoning_close_tag: Optional[str] = None,
+    min_words: int = 20,
+    **kwargs: Any,
+) -> List[float]:
+    """Penalize missing or trivial short-answer thinking; reward substantive non-repetitive reasoning."""
+    del kwargs
+    pattern = reasoning_tag_re or _REASONING_TAG_RE
+    open_val = (reasoning_open_tag or "").strip()
+    close_val = (reasoning_close_tag or "").strip()
+    prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
+    rewards: List[float] = []
+    for idx, completion in enumerate(completions):
+        prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
+        trace, _ = _extract_reasoning_trace(prompt, completion, pattern, open_val, close_val)
+        words = trace.split()
+        word_count = len(words)
+        unique_ratio = (len(set(words)) / word_count) if word_count > 0 else 0.0
+        if word_count >= min_words and unique_ratio >= 0.35:
+            rewards.append(0.25)
+        elif word_count >= 8 and unique_ratio >= 0.35:
+            rewards.append(-0.25)
+        else:
+            rewards.append(-0.75)
     return rewards
 
 
@@ -247,6 +296,7 @@ _REWARD_REGISTRY: Dict[str, Callable[..., List[float]]] = {
     "answer_match": answer_match_reward,
     "answer_format": answer_format_reward,
     "reasoning_format": reasoning_format_reward,
+    "reasoning_depth": reasoning_depth_reward,
     "conciseness": conciseness_reward,
 }
 
@@ -296,6 +346,29 @@ def resolve_grpo_reward_funcs(
 
             _custom_reasoning_format_reward.__name__ = "reasoning_format_reward"
             funcs.append(_custom_reasoning_format_reward)
+            continue
+        if name == "reasoning_depth" and custom_reasoning_re is not None:
+            tag_re = custom_reasoning_re
+
+            def _custom_reasoning_depth_reward(
+                prompts: Any = None,
+                completions: Sequence[Any] = (),
+                _tag_re: re.Pattern[str] = tag_re,
+                _open_tag: str = open_val,
+                _close_tag: str = close_val,
+                **kwargs: Any,
+            ) -> List[float]:
+                return reasoning_depth_reward(
+                    prompts = prompts,
+                    completions = completions,
+                    reasoning_tag_re = _tag_re,
+                    reasoning_open_tag = _open_tag,
+                    reasoning_close_tag = _close_tag,
+                    **kwargs,
+                )
+
+            _custom_reasoning_depth_reward.__name__ = "reasoning_depth_reward"
+            funcs.append(_custom_reasoning_depth_reward)
             continue
         fn = _REWARD_REGISTRY.get(name)
         if fn is None:

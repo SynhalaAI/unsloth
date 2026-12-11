@@ -326,7 +326,9 @@ class TrainingStartRequest(BaseModel):
         "grpo",
         description = "GRPO loss formulation: 'grpo', 'bnpo', 'dr_grpo', or 'dapo'",
     )
-    grpo_reward_funcs: List[Literal["answer_match", "answer_format", "reasoning_format", "conciseness"]] = Field(
+    grpo_reward_funcs: List[
+        Literal["answer_match", "answer_format", "reasoning_format", "reasoning_depth", "conciseness"]
+    ] = Field(
         default_factory = lambda: ["answer_match", "answer_format"],
         description = "Built-in verifiable reward functions enabled for GRPO",
     )
