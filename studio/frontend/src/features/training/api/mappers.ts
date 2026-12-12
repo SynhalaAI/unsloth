@@ -229,12 +229,17 @@ export function offloadPayload(
     | "offloadVramGb"
     | "offloadVramGbPerDevice"
     | "prefetchDepth"
-  >,
+  > &
+    Partial<Pick<TrainingConfigState, "offloadExpertLoraLowerRank">>,
   gpuIndices: readonly number[] = [],
   system: Parameters<typeof offloadHardwareSupported>[0] = null,
 ): Pick<
   TrainingStartRequest,
-  "offload_layers" | "offload_vram_gb" | "offload_vram_gb_per_device" | "prefetch_depth"
+  | "offload_layers"
+  | "offload_vram_gb"
+  | "offload_vram_gb_per_device"
+  | "prefetch_depth"
+  | "offload_expert_lora_lower_rank"
 > {
   const layers = !(offloadSupported(config) && offloadHardwareSupported(system))
     ? 0
@@ -259,6 +264,9 @@ export function offloadPayload(
         ? perDeviceBudgetPayload(config.offloadVramGbPerDevice, gpuIndices)
         : null,
     prefetch_depth: depth,
+    ...(layers === "auto" && config.offloadExpertLoraLowerRank
+      ? { offload_expert_lora_lower_rank: true }
+      : {}),
   };
 }
 

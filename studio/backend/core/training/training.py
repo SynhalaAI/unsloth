@@ -87,6 +87,10 @@ PAGED_BITSANDBYTES_TRAINING_OPTIMIZER = "paged_adamw_8bit"
 ADAMW_BITSANDBYTES_TRAINING_OPTIMIZER = "adamw_bnb_8bit"
 PAGED_32BIT_BITSANDBYTES_TRAINING_OPTIMIZER = "paged_adamw_32bit"
 TORCHAO_TRAINING_OPTIMIZER = "adamw_torch_8bit"
+TORCHAO_4BIT_TRAINING_OPTIMIZER = "adamw_torch_4bit"
+TORCHAO_TRAINING_OPTIMIZERS = frozenset(
+    (TORCHAO_TRAINING_OPTIMIZER, TORCHAO_4BIT_TRAINING_OPTIMIZER)
+)
 # transformers builds these from bitsandbytes' Lion8bit / AdEMAMix8bit (Unsloth's stand-in without bitsandbytes).
 LION_AND_ADEMAMIX_BITSANDBYTES_TRAINING_OPTIMIZERS = (
     "lion_8bit",
@@ -286,7 +290,7 @@ def normalize_training_optimizer_for_device(optimizer: Any, *, device_backend: s
         and optimizer_key in XPU_UNSUPPORTED_BITSANDBYTES_OPTIMIZERS
     ):
         return XPU_SAFE_TRAINING_OPTIMIZER
-    if optimizer_key == TORCHAO_TRAINING_OPTIMIZER and not _torchao_usable():
+    if optimizer_key in TORCHAO_TRAINING_OPTIMIZERS and not _torchao_usable():
         fallback = (
             XPU_SAFE_TRAINING_OPTIMIZER
             if device_backend == XPU_DEVICE_BACKEND
@@ -412,6 +416,7 @@ def _build_training_worker_config(values: dict[str, Any]) -> dict[str, Any]:
         "offload_layers": values.get("offload_layers"),
         "offload_vram_gb": values.get("offload_vram_gb"),
         "offload_vram_gb_per_device": values.get("offload_vram_gb_per_device"),
+        "offload_expert_lora_lower_rank": bool(values.get("offload_expert_lora_lower_rank")),
         "prefetch_depth": values.get("prefetch_depth") or 2,
         "gguf_int8_base": values.get("gguf_int8_base") or "auto",
         "lora_base_precision": values.get("lora_base_precision") or "default",
@@ -419,6 +424,8 @@ def _build_training_worker_config(values: dict[str, Any]) -> dict[str, Any]:
         "full_finetuning_precision": values.get("full_finetuning_precision") or "default",
         "offload_optimizer_state": bool(values.get("offload_optimizer_state")),
         "async_checkpoint": bool(values.get("async_checkpoint")),
+        "nvtx_ranges": bool(values.get("nvtx_ranges")),
+        "fp8_experts_keep_sm80": bool(values.get("fp8_experts_keep_sm80")),
         "use_rslora": values.get("use_rslora", False),
         "use_loftq": values.get("use_loftq", False),
         "use_dora": values.get("use_dora", False),
@@ -2082,6 +2089,9 @@ class TrainingBackend:
             gradient_checkpointing = config.get("gradient_checkpointing", "unsloth"),
             optimizer = config.get("optim", DEFAULT_TRAINING_OPTIMIZER),
         )
+        if config.get("fp8_experts_keep_sm80") is True:
+            # The worker sets UNSLOTH_FP8_EXPERTS_KEEP_SM80 for this run; size the experts Core keeps FP8.
+            gpu_selection_kwargs["fp8_experts_keep_sm80"] = True
 
         # A GGUF has no config.json or safetensors to size, so price it from its own header.
         if config.get("gguf_file"):
@@ -2165,6 +2175,13 @@ class TrainingBackend:
             from utils.hf_cache_settings import child_environment_for_spawn, get_hf_cache_paths
 
             cache_env = get_hf_cache_paths().child_env({})
+            # Before the worker imports torch: Windows ROCm reads the BLAS choice only from the env.
+            from .rocm_blas_env import worker_blas_env
+
+            cache_env.update(worker_blas_env(config, hf_token))
+            from utils.rocm_pal_env import training_worker_copy_serialize_env
+
+            cache_env.update(training_worker_copy_serialize_env())
 
             try:
                 with (
@@ -2949,7 +2966,13 @@ class TrainingBackend:
             cache_env = getattr(self, "_last_hf_cache_env", None)
             if not cache_env:
                 from utils.hf_cache_settings import get_hf_cache_paths
+                from .rocm_blas_env import worker_blas_env
+
                 cache_env = get_hf_cache_paths().child_env({})
+                cache_env.update(worker_blas_env(config))
+            from utils.rocm_pal_env import training_worker_copy_serialize_env
+
+            cache_env = {**cache_env, **training_worker_copy_serialize_env()}
             from utils.hf_cache_settings import child_environment_for_spawn
             from utils.transformers_version import sidecar_swap_in_progress
 
