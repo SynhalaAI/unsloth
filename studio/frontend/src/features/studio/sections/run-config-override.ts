@@ -5,6 +5,7 @@ import {
   parseBackendPreferenceMethod,
   parseBackendTrainingMethod,
 } from "@/features/training";
+import type { GrpoRewardFunc } from "@/types/training";
 
 export interface RunConfigOverride {
   trainingMethod?: string;
@@ -19,6 +20,7 @@ export interface RunConfigOverride {
   grpoBeta?: number;
   grpoTemperature?: number;
   grpoLossType?: string;
+  grpoRewardFuncs?: GrpoRewardFunc[];
   grpoKlEarlyStopThreshold?: number;
   grpoKlEarlyStopPatience?: number;
   isDecision?: boolean;
@@ -61,6 +63,11 @@ export function mapRunConfigToOverride(
     grpoBeta: config.grpo_beta as number | undefined,
     grpoTemperature: config.grpo_temperature as number | undefined,
     grpoLossType: config.grpo_loss_type as string | undefined,
+    grpoRewardFuncs: Array.isArray(config.grpo_reward_funcs)
+      ? (config.grpo_reward_funcs.filter(
+          (item): item is GrpoRewardFunc => typeof item === "string",
+        ) as GrpoRewardFunc[])
+      : undefined,
     grpoKlEarlyStopThreshold: config.grpo_kl_early_stop_threshold as
       | number
       | undefined,

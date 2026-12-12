@@ -94,6 +94,7 @@ export function LiveTrainingView(): ReactElement {
       trainingMethod: state.trainingMethod,
       preferenceTrainingMethod: state.preferenceTrainingMethod,
       grpoKlEarlyStopThreshold: state.grpoKlEarlyStopThreshold,
+      grpoRewardFuncs: state.grpoRewardFuncs,
       modelType: state.modelType,
       evalSteps: state.evalSteps,
     })),
