@@ -4233,10 +4233,14 @@ def grpo_trainer_fix_maybe_apply_chat_template(function_name, function):
         if _chat_template_ is None: _chat_template_ = ""
         _supported_keys_ = set(("prompt", "chosen", "rejected", "completion", "messages", "label"))
         _batch_chat_kwargs_ = getattr(self, "_unsloth_batch_chat_kwargs", None)
+        _base_chat_kwargs_ = {}
+        for _cfg_src_ in (getattr(getattr(self, "args", None), "chat_template_kwargs", None), getattr(self, "chat_template_kwargs", None)):
+            if isinstance(_cfg_src_, dict):
+                _base_chat_kwargs_.update(_cfg_src_)
 
         prompts_text = []
         for _idx_, _example_ in enumerate(__INPUTS__REPLACEMENT__):
-            _tokenizer_kwargs_ = {}
+            _tokenizer_kwargs_ = dict(_base_chat_kwargs_)
             if type(_example_) is not dict:
                 _example_ = {"prompt": _example_}
             _left_keys_ = _example_.keys() - _supported_keys_
