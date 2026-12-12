@@ -499,6 +499,7 @@ def setup_grpo_trainer(
         f"Initializing GRPOTrainer with num_generations={num_gen}, "
         f"max_prompt_length={prompt_len}, max_completion_length={completion_len}, "
         f"beta={float(beta)}, temperature={float(temperature)}, loss_type={normalized_loss}, "
+        f"enable_thinking={enable_thinking}, reasoning_tags=({reasoning_open_tag!r}, {reasoning_close_tag!r}), "
         f"rewards={[fn.__name__ for fn in resolved_rewards]}\n"
     )
 

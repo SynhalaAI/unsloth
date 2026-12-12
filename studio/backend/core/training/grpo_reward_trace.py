@@ -61,6 +61,7 @@ class GrpoRewardTracer:
         from core.training.grpo_rewards import (
             _ANSWER_TAG_RE,
             _REASONING_TAG_RE,
+            _coerce_ids_batch,
             _decode_raw_completion,
             _extract_reasoning_trace,
             _resolve_targets,
@@ -74,10 +75,10 @@ class GrpoRewardTracer:
             if isinstance(prompts, (list, tuple)) and len(prompts) > 0
             else None
         )
-        ids = (kwargs or {}).get("completion_ids")
+        ids_batch = _coerce_ids_batch((kwargs or {}).get("completion_ids"))
         raw_text = (
-            _decode_raw_completion(tokenizer, ids[0])
-            if isinstance(ids, (list, tuple)) and len(ids) > 0
+            _decode_raw_completion(tokenizer, ids_batch[0])
+            if ids_batch is not None and len(ids_batch) > 0
             else ""
         )
         text0 = extract_completion_text(comp0)
@@ -103,6 +104,7 @@ class GrpoRewardTracer:
             "reason": bool(trace0),
             "reason_words": word_count,
             "reason_uniq": unique_ratio,
+            "raw_head": _clip(raw_text or text0, limit = 160),
         }
 
     def wrap(
@@ -197,6 +199,8 @@ class GrpoRewardTracer:
         sample_parts.append(
             f"reason={s0.get('reason')} ({s0.get('reason_words', 0)}w, uniq={s0.get('reason_uniq', 0):.2f})"
         )
+        if s0.get("raw_head"):
+            sample_parts.append(f"raw={s0['raw_head']!r}")
         return f"{header} | rules={{{rules_str}}} | sample0={{{', '.join(sample_parts)}}}"
 
 

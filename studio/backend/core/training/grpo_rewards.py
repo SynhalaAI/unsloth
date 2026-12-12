@@ -183,6 +183,17 @@ def compile_reasoning_tag_regex(
     )
 
 
+def _coerce_ids_batch(completion_ids: Any) -> Optional[List[Any]]:
+    if completion_ids is None:
+        return None
+    if isinstance(completion_ids, (list, tuple)):
+        return list(completion_ids)
+    try:
+        return list(completion_ids)
+    except TypeError:
+        return None
+
+
 def _decode_raw_completion(tokenizer: Any, ids: Any) -> str:
     """Decode ``completion_ids`` with ``skip_special_tokens=False`` so special reasoning tags survive."""
     if tokenizer is None or ids is None or not hasattr(tokenizer, "decode"):
@@ -240,7 +251,7 @@ def reasoning_format_reward(
     open_val = (reasoning_open_tag or "").strip()
     close_val = (reasoning_close_tag or "").strip()
     prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
-    ids_list = list(completion_ids) if isinstance(completion_ids, (list, tuple)) else None
+    ids_list = _coerce_ids_batch(completion_ids)
     rewards: List[float] = []
     for idx, completion in enumerate(completions):
         prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
@@ -280,7 +291,7 @@ def reasoning_depth_reward(
     open_val = (reasoning_open_tag or "").strip()
     close_val = (reasoning_close_tag or "").strip()
     prompt_list = list(prompts) if isinstance(prompts, (list, tuple)) else None
-    ids_list = list(completion_ids) if isinstance(completion_ids, (list, tuple)) else None
+    ids_list = _coerce_ids_batch(completion_ids)
     rewards: List[float] = []
     for idx, completion in enumerate(completions):
         prompt = prompt_list[idx] if prompt_list is not None and idx < len(prompt_list) else None
