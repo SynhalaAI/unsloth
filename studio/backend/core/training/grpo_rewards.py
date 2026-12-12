@@ -341,6 +341,7 @@ def resolve_grpo_reward_funcs(
     reasoning_open_tag: Optional[str] = None,
     reasoning_close_tag: Optional[str] = None,
     tokenizer: Any = None,
+    tracer: Any = None,
 ) -> Tuple[List[Callable[..., List[float]]], Optional[List[float]]]:
     """Resolve preset names into TRL-compatible reward callables and optional weights."""
     names = [
@@ -415,6 +416,19 @@ def resolve_grpo_reward_funcs(
                 f"Unknown GRPO reward function {name!r}; expected one of {', '.join(GRPO_REWARD_PRESETS)}."
             )
         funcs.append(fn)
+
+    if tracer is not None:
+        funcs = [
+            tracer.wrap(
+                name,
+                fn,
+                reasoning_tag_re = custom_reasoning_re,
+                reasoning_open_tag = open_val,
+                reasoning_close_tag = close_val,
+                tokenizer = tokenizer,
+            )
+            for name, fn in zip(names, funcs)
+        ]
 
     weights: Optional[List[float]] = None
     if reward_weights is not None:

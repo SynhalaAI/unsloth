@@ -2,7 +2,7 @@
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
 import type { TrainingSeriesPoint } from "@/features/training";
-import type { PreferenceTrainingMethod } from "@/types/training";
+import type { GrpoRewardFunc, PreferenceTrainingMethod } from "@/types/training";
 import { type ReactElement, Suspense, lazy, useMemo } from "react";
 
 const ChartsContent = lazy(() =>
@@ -43,6 +43,7 @@ interface ChartsSectionProps {
   grpoClipRatioHistory?: TrainingSeriesPoint[];
   preferenceMethod?: PreferenceTrainingMethod | null;
   grpoKlThreshold?: number | null;
+  grpoRewardFuncs?: readonly GrpoRewardFunc[] | null;
 }
 
 export function ChartsSection({
@@ -71,6 +72,7 @@ export function ChartsSection({
   grpoClipRatioHistory = [],
   preferenceMethod,
   grpoKlThreshold,
+  grpoRewardFuncs,
 }: ChartsSectionProps): ReactElement | null {
   const series = useMemo(
     () => ({
@@ -203,6 +205,7 @@ export function ChartsSection({
         evalEnabled={evalEnabled}
         preferenceMethod={preferenceMethod}
         grpoKlThreshold={grpoKlThreshold}
+        grpoRewardFuncs={grpoRewardFuncs}
       />
     </Suspense>
   );

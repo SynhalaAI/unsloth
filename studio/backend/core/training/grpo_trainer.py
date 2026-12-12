@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, Optional, Sequence
 
 from loggers import get_logger
 
+from core.training.grpo_reward_trace import GrpoRewardTraceCallback, GrpoRewardTracer
 from core.training.grpo_rewards import (
     DEFAULT_GRPO_REWARD_FUNCS,
     resolve_grpo_reward_funcs,
@@ -428,12 +429,14 @@ def setup_grpo_trainer(
         )
 
     normalized_loss = normalize_grpo_loss_type(loss_type)
+    reward_tracer = GrpoRewardTracer()
     resolved_rewards, resolved_weights = resolve_grpo_reward_funcs(
         reward_funcs or DEFAULT_GRPO_REWARD_FUNCS,
         reward_weights = reward_weights,
         reasoning_open_tag = reasoning_open_tag,
         reasoning_close_tag = reasoning_close_tag,
         tokenizer = _tokenizer_of(processing_class),
+        tracer = reward_tracer,
     )
 
     _apply_unsloth_patch()
@@ -517,6 +520,13 @@ def setup_grpo_trainer(
         existing_kwargs = dict(getattr(trainer, "chat_template_kwargs", None) or {})
         existing_kwargs["enable_thinking"] = bool(enable_thinking)
         trainer.chat_template_kwargs = existing_kwargs
+    if hasattr(trainer, "add_callback"):
+        trainer.add_callback(
+            GrpoRewardTraceCallback(
+                reward_tracer,
+                output_dir = getattr(config, "output_dir", None),
+            )
+        )
     threshold = float(kl_early_stop_threshold or 0.0)
     if threshold > 0.0 and hasattr(trainer, "add_callback"):
         patience = max(1, int(kl_early_stop_patience or 3))

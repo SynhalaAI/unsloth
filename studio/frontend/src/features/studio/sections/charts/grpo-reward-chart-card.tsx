@@ -16,8 +16,21 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import type { ChartConfig } from "@/components/ui/chart";
+import {
+  computeGrpoRewardBounds,
+  formatRewardScore,
+} from "@/features/training/lib/grpo-reward-bounds";
+import type { GrpoRewardFunc } from "@/types/training";
 import type { ReactElement } from "react";
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceArea,
+  ReferenceLine,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   CHART_CONTAINER_CLASS,
   CHART_SYNC_ID,
@@ -33,12 +46,19 @@ type Point = { step: number; reward: number; rewardStd: number };
 
 export function GrpoRewardChartCard({
   data,
+  rewardFuncs,
 }: {
   data: Point[];
+  rewardFuncs?: readonly GrpoRewardFunc[] | null;
 }): ReactElement {
-  const values = data
-    .flatMap((point) => [point.reward, point.rewardStd])
-    .filter(Number.isFinite);
+  const bounds =
+    rewardFuncs && rewardFuncs.length > 0
+      ? computeGrpoRewardBounds(rewardFuncs)
+      : null;
+  const values = [
+    ...data.flatMap((point) => [point.reward, point.rewardStd]),
+    ...(bounds ? [bounds.min, bounds.max] : []),
+  ].filter(Number.isFinite);
   const domain = buildYDomain(values);
   const hasStd = data.some((point) => Number.isFinite(point.rewardStd));
   const config = {
@@ -52,6 +72,9 @@ export function GrpoRewardChartCard({
         <CardTitle className="text-sm">GRPO Reward</CardTitle>
         <CardDescription className="text-xs">
           Mean rollout reward and within-group standard deviation
+          {bounds
+            ? ` · Score area: ${formatRewardScore(bounds.min)} to ${formatRewardScore(bounds.max)}`
+            : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -95,6 +118,31 @@ export function GrpoRewardChartCard({
                 />
               }
             />
+            {bounds && (
+              <>
+                <ReferenceArea
+                  y1={bounds.min}
+                  y2={bounds.max}
+                  fill="#16a34a"
+                  fillOpacity={0.07}
+                  ifOverflow="extendDomain"
+                />
+                <ReferenceLine
+                  y={bounds.max}
+                  stroke="#16a34a"
+                  strokeDasharray="4 4"
+                  strokeWidth={1.2}
+                  strokeOpacity={0.7}
+                />
+                <ReferenceLine
+                  y={bounds.min}
+                  stroke="#dc2626"
+                  strokeDasharray="4 4"
+                  strokeWidth={1.2}
+                  strokeOpacity={0.55}
+                />
+              </>
+            )}
             <Line
               type="linear"
               dataKey="reward"

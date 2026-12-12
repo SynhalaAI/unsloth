@@ -11,6 +11,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { GrpoLossType, GrpoRewardFunc } from "@/types/training";
+import {
+  GRPO_REWARD_SCORE_BOUNDS,
+  computeGrpoRewardBounds,
+  formatRewardScore,
+} from "@/features/training/lib/grpo-reward-bounds";
 import type { ReactElement } from "react";
 import { ParamsRow, ParamsSliderRow } from "./params-section-controls";
 
@@ -383,13 +388,26 @@ export function GrpoParams({
       </ParamsRow>
 
       <div className="flex flex-col gap-2 pt-1">
-        <span className="text-xs font-medium text-muted-foreground">
-          Reward functions
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            Reward functions
+          </span>
+          {(() => {
+            const bounds = computeGrpoRewardBounds(grpoRewardFuncs);
+            return (
+              <span className="rounded bg-muted/60 px-2 py-0.5 font-mono text-ui-11p5 text-foreground">
+                Score range: {formatRewardScore(bounds.min)} to{" "}
+                {formatRewardScore(bounds.max)} (Max{" "}
+                {formatRewardScore(bounds.max)})
+              </span>
+            );
+          })()}
+        </div>
         <div className="flex flex-col gap-2">
           {GRPO_REWARD_OPTIONS.map((option) => {
             const checked = grpoRewardFuncs.includes(option.value);
             const isOnlySelected = checked && grpoRewardFuncs.length === 1;
+            const bound = GRPO_REWARD_SCORE_BOUNDS[option.value];
             return (
               <label
                 key={option.value}
@@ -403,9 +421,13 @@ export function GrpoParams({
                   }
                   className="mt-0.5"
                 />
-                <span className="flex flex-col">
-                  <span className="font-medium text-foreground">
-                    {option.label}
+                <span className="flex flex-1 flex-col">
+                  <span className="flex items-center justify-between gap-2 font-medium text-foreground">
+                    <span>{option.label}</span>
+                    <span className="font-mono text-ui-11p5 text-muted-foreground">
+                      {formatRewardScore(bound.min)} to{" "}
+                      {formatRewardScore(bound.max)}
+                    </span>
                   </span>
                   <span className="text-ui-11p5 text-muted-foreground">
                     {option.description}

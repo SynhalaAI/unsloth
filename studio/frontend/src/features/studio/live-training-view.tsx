@@ -271,6 +271,9 @@ export function LiveTrainingView(): ReactElement {
             runConfigOverride?.grpoKlEarlyStopThreshold ??
             config.grpoKlEarlyStopThreshold
           }
+          grpoRewardFuncs={
+            runConfigOverride?.grpoRewardFuncs ?? config.grpoRewardFuncs
+          }
         />
       </div>
       {showOverlay ? (

@@ -336,6 +336,7 @@ export function HistoricalTrainingView({
         grpoClipRatioHistory={viewData.grpoClipRatioHistory}
         preferenceMethod={viewData.preferenceMethod}
         grpoKlThreshold={configOverride?.grpoKlEarlyStopThreshold ?? null}
+        grpoRewardFuncs={configOverride?.grpoRewardFuncs ?? null}
       />
     </div>
   );

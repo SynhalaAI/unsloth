@@ -348,18 +348,26 @@ export function mapBackendModelConfigToTrainingPatch(
     patch.grpoLossType = rawGrpoLossType;
   }
   if (Array.isArray(training?.grpo_reward_funcs)) {
-    const validRewards = training.grpo_reward_funcs.filter(
-      (
-        item,
-      ): item is
-        | "answer_match"
-        | "answer_format"
-        | "reasoning_format"
-        | "conciseness" =>
-        item === "answer_match" ||
-        item === "answer_format" ||
-        item === "reasoning_format" ||
-        item === "conciseness",
+    const validRewards = Array.from(
+      new Set(
+        training.grpo_reward_funcs
+          .map((item) => (typeof item === "string" ? item.trim().toLowerCase() : ""))
+          .filter(
+            (
+              item,
+            ): item is
+              | "answer_match"
+              | "answer_format"
+              | "reasoning_format"
+              | "reasoning_depth"
+              | "conciseness" =>
+              item === "answer_match" ||
+              item === "answer_format" ||
+              item === "reasoning_format" ||
+              item === "reasoning_depth" ||
+              item === "conciseness",
+          ),
+      ),
     );
     if (validRewards.length > 0) {
       patch.grpoRewardFuncs = validRewards;

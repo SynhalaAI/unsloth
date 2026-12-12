@@ -442,3 +442,53 @@ def test_setup_grpo_trainer_forwards_enable_thinking_to_chat_template_kwargs(mon
     )
     assert trainer_default.args.chat_template_kwargs is None
 
+
+def test_grpo_reward_tracer_records_rule_means_and_writes_jsonl(tmp_path):
+    from core.training.grpo_reward_trace import GrpoRewardTraceCallback, GrpoRewardTracer
+
+    tracer = GrpoRewardTracer()
+    funcs, _ = gr.resolve_grpo_reward_funcs(
+        ["answer_match", "answer_format", "reasoning_depth"],
+        reasoning_open_tag = "<|channel>thought",
+        reasoning_close_tag = "<channel|>",
+        tracer = tracer,
+    )
+    assert [fn.__name__ for fn in funcs] == [
+        "answer_match_reward",
+        "answer_format_reward",
+        "reasoning_depth_reward",
+    ]
+
+    words = " ".join(f"step{i}" for i in range(22))
+    completions = [
+        f"<|channel>thought\n{words}\n<channel|><answer>42</answer>",
+        "<answer>99</answer>",
+    ]
+    answers = ["42", "42"]
+    for fn in funcs:
+        fn(completions = completions, answer = answers)
+
+    class _State:
+        global_step = 5
+
+    cb = GrpoRewardTraceCallback(tracer, output_dir = str(tmp_path))
+    cb.on_log(None, _State(), None, logs = {"reward": 0.875, "reward_std": 0.25})
+
+    trace_file = tmp_path / "grpo_reward_trace.jsonl"
+    assert trace_file.exists()
+    import json
+
+    record = json.loads(trace_file.read_text(encoding = "utf-8").strip())
+    assert record["step"] == 5
+    assert record["mean_reward"] == 0.875
+    assert record["rule_means"]["answer_match"] == 0.5
+    assert record["rule_means"]["answer_format"] == 0.5
+    assert record["rule_means"]["reasoning_depth"] == -0.25
+    assert record["sample0"]["pred"] == "42"
+    assert record["sample0"]["exp"] == "42"
+    assert record["sample0"]["ans_tag"] is True
+    assert record["sample0"]["reason"] is True
+    assert record["sample0"]["reason_words"] == 22
+    assert record["sample0"]["total"] == 1.75
+
+

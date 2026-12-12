@@ -2,7 +2,7 @@
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
 import { getPreferenceMethodLabel } from "@/features/training";
-import type { PreferenceTrainingMethod } from "@/types/training";
+import type { GrpoRewardFunc, PreferenceTrainingMethod } from "@/types/training";
 import { type ReactElement, useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useChartPreferencesStore } from "./charts/chart-preferences-store";
@@ -71,11 +71,13 @@ export function ChartsContent({
   evalEnabled,
   preferenceMethod,
   grpoKlThreshold,
+  grpoRewardFuncs,
 }: {
   metrics: TrainingChartSeries;
   evalEnabled: boolean;
   preferenceMethod?: PreferenceTrainingMethod | null;
   grpoKlThreshold?: number | null;
+  grpoRewardFuncs?: readonly GrpoRewardFunc[] | null;
 }): ReactElement {
   const {
     windowSize,
@@ -493,7 +495,10 @@ export function ChartsContent({
           <TokenAccuracyChartCard data={reducedTokenAccuracyData} />
         )}
       {reducedGrpoRewardData.length > 0 && (
-        <GrpoRewardChartCard data={reducedGrpoRewardData} />
+        <GrpoRewardChartCard
+          data={reducedGrpoRewardData}
+          rewardFuncs={grpoRewardFuncs}
+        />
       )}
       {reducedGrpoKlData.length > 0 && (
         <GrpoKlChartCard
