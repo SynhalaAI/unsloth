@@ -84,7 +84,7 @@ export interface TrainingMethodProvenance {
 export type DatasetManualMapping = Record<string, string>;
 
 /** "auto" retrains a native MTP head when the model has one, else trains an EAGLE-3 drafter. */
-export type DrafterStrategy = "auto" | "mtp" | "eagle3";
+export type DrafterStrategy = "auto" | "mtp" | "eagle3" | "dspark";
 /** "dataset" trains on the dataset's answers; "regenerate" on the fine-tuned model's own answers. */
 export type DrafterDataSource = "dataset" | "regenerate";
 
@@ -200,6 +200,8 @@ export interface TrainingConfigState {
   ggufInt8Base: GgufInt8Base;
   loraBasePrecision: LoraBasePrecision;
   qatScheme: QatScheme;
+  /** QAT distillation weight (0 = off): (1 - w) * CE + w * KD from the 16-bit base. LoRA with a QAT scheme only. */
+  qatDistill: number;
   fullFinetuningPrecision: FullFinetuningPrecision;
   offloadOptimizerState: boolean;
   asyncCheckpoint: boolean;
@@ -399,6 +401,7 @@ export interface TrainingConfigActions {
   setGgufInt8Base: (value: GgufInt8Base) => void;
   setLoraBasePrecision: (value: LoraBasePrecision) => void;
   setQatScheme: (value: QatScheme) => void;
+  setQatDistill: (value: number) => void;
   setFullFinetuningPrecision: (value: FullFinetuningPrecision) => void;
   setOffloadOptimizerState: (value: boolean) => void;
   setAsyncCheckpoint: (value: boolean) => void;

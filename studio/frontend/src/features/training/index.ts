@@ -27,6 +27,7 @@ export {
   isTrainingModelTypeSupportedOnDevice,
   parseBackendPreferenceMethod,
   parseBackendTrainingMethod,
+  trainingTakesContextLength,
   usesGrpoObjective,
   usesPreferenceObjective,
 } from "./lib/training-methods";

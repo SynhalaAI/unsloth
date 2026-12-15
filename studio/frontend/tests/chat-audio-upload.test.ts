@@ -188,7 +188,7 @@ test("the main composer has one Dictate entry and does not gate it on draft text
   // model" for a model that reads audio input, so count the entry, not the text.
   assert.equal((controls.match(/<MicIcon/g) ?? []).length, 1);
   assert.equal((controls.match(/tooltip=\{micLabel\}/g) ?? []).length, 1);
-  assert.match(controls, /\? t\("settings\.voice\.dictation\.micRecordForModel"\)\s*: "Dictate";/);
+  assert.match(controls, /\? t\("settings\.voice\.dictation\.micRecordForModel"\)\s*: t\("chatComposer\.dictate"\);/);
   assert.doesNotMatch(controls, /Upload01Icon|DialogTrigger/);
 });
 
