@@ -480,6 +480,27 @@ def _exclude_frozen_from_ddp(model):
     return len(added)
 
 
+def _exclude_indexers_from_ddp(model):
+    """Sparse-attention indexers (Qwen4 QSA, DeepSeek DSA) only emit top-k token indices, so their weights never
+    get a gradient and DDP without unused-parameter search fails on the second forward. Nothing to average."""
+    names = [
+        f"{prefix}.{name}"
+        for prefix, module in model.named_modules()
+        if prefix.rsplit(".", 1)[-1] == "indexer" and type(module).__name__.endswith("Indexer")
+        for name, p in module.named_parameters()
+        if p.requires_grad
+    ]
+    ignored = list(getattr(model, "_ddp_params_and_buffers_to_ignore", None) or [])
+    seen = set(ignored)
+    added = [n for n in names if n not in seen]
+    if not added:
+        return 0
+    from torch.nn.parallel import DistributedDataParallel
+
+    DistributedDataParallel._set_params_and_buffers_to_ignore_for_model(model, ignored + added)
+    return len(added)
+
+
 def _no_dynamo_ddp_graph_split():
     """DDP graph split breaks non-reentrant recompute; UNSLOTH_DDP_GRAPH_SPLIT=1 keeps it."""
     if os.environ.get("UNSLOTH_DDP_GRAPH_SPLIT", "0") == "1":
@@ -796,6 +817,7 @@ def _prepare_ddp_handler(
     if not handler.find_unused_parameters:
         _exclude_towers_from_ddp(model)
     _exclude_frozen_from_ddp(model)
+    _exclude_indexers_from_ddp(model)
     _no_dynamo_ddp_graph_split()
     changed = False
     # Full finetuning only: gradients become bucket views, one copy instead of two.
