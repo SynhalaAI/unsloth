@@ -380,7 +380,7 @@ export function buildTrainingStartPayload(
   const isRawText = isRawTextDatasetFormat(config.datasetFormat);
   // DPO/ORPO/CPO always drop packing and mask both sides themselves, so the two toggles
   // must not ride along as if they changed the run.
-  const isPreference = usesPreferenceObjective(
+  const usesLegacyPreference = usesPreferenceObjective(
     trainingMethod,
     config.preferenceTrainingMethod,
   );
@@ -528,7 +528,7 @@ export function buildTrainingStartPayload(
     max_grad_value: null,
     random_seed: config.randomSeed,
     packing:
-      isEmbedding || isDecision || isPreference || isGrpo
+      isEmbedding || isDecision || usesLegacyPreference || isGrpo
         ? false
         : config.packing,
     // Laya's recipe needs torch AdamW; Clef keeps its recipe's (8-bit) optimizer.
@@ -561,7 +561,7 @@ export function buildTrainingStartPayload(
       loraVariants && !isEmbedding ? config.loraPlusRatio : null,
     // CPT always trains on full sequences (no chat format masking)
     train_on_completions:
-      isEmbedding || isDecision || isCpt || isRawText || isPreference || isGrpo
+      isEmbedding || isDecision || isCpt || isRawText || usesLegacyPreference || isGrpo
         ? false
         : config.trainOnCompletions,
     finetune_vision_layers: config.finetuneVisionLayers,
