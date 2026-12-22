@@ -850,7 +850,7 @@ export function TrainingHyperparametersSection({
                 className="w-28 font-mono"
               />
             </ParamsRow>
-            {!store.isDecision && !store.isEmbedding && !isGrpoMode && (
+            {!store.isDecision && !isGrpoMode && (
               <ParamsRow
                 label={t("studio.params.earlyStoppingPatience")}
                 tooltip={t("studio.params.earlyStoppingPatienceTooltip")}

@@ -23,6 +23,8 @@ import {
 import type { BackendModelConfig, DecisionCheckpoint } from "../api/models-api";
 import { cacheReferenceMatchesSelection } from "../lib/cache-reference";
 import { drafterStateFrom } from "../lib/drafter-config";
+import { grpoConfigFrom } from "../lib/grpo-config";
+import { preferenceConfigFrom } from "../lib/preference-config";
 import {
   createDatasetCacheUsabilityIdentity,
   datasetCacheUsabilityIdentitiesEqual,
@@ -1790,6 +1792,7 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
           _loraParamEditGenerations.loraVariant += 1;
           setUserEdit({ loraVariant });
         },
+        setLoraPlusRatio: (loraPlusRatio) => setUserEdit({ loraPlusRatio }),
         setBatchSize: (batchSize) => setUserEdit({ batchSize }),
         setGradientAccumulation: (gradientAccumulation) =>
           setUserEdit({ gradientAccumulation }),
@@ -1837,6 +1840,12 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
           setUserEdit({ drafterLearningRate }),
         setDrafterDraftSteps: (drafterDraftSteps) =>
           setUserEdit({ drafterDraftSteps }),
+        setGrpo: (patch) =>
+          setUserEdit((state) => ({ grpo: { ...state.grpo, ...patch } })),
+        setPreference: (patch) =>
+          setUserEdit((state) => ({
+            preference: { ...state.preference, ...patch },
+          })),
         setDrafterCapability: (drafterCapability) =>
           set({ drafterCapability }),
         setReplayDatasetEnabled: (replayDatasetEnabled) =>
@@ -2020,6 +2029,11 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
             "early_stopping_patience",
           );
           const importsDrafter = Object.hasOwn(config.training ?? {}, "drafter");
+          const importsGrpo = Object.hasOwn(config.training ?? {}, "grpo");
+          const importsPreference = Object.hasOwn(
+            config.training ?? {},
+            "preference",
+          );
           setUserEdit((state) => {
             const importsCompletionsInCpt =
               state.trainingMethod === "cpt" &&
@@ -2044,6 +2058,17 @@ export const useTrainingConfigStore = create<TrainingConfigStore>()(
                 : {}),
               ...(importsDrafter
                 ? drafterStateFrom(config.training?.drafter)
+                : {}),
+              ...(importsGrpo
+                ? { grpo: grpoConfigFrom(config.training?.grpo) }
+                : {}),
+              ...(importsPreference
+                ? {
+                    preference: preferenceConfigFrom(
+                      config.training?.preference,
+                      config.training?.preference_method,
+                    ),
+                  }
                 : {}),
               ...(patch.trainOnCompletions !== undefined
                 ? { trainOnCompletionsDefaultPendingFor: null }

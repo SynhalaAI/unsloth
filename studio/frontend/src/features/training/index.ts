@@ -22,6 +22,7 @@ export {
   formatTrainingMethodLabel,
   getPreferenceMethodLabel,
   getTrainingMethodLabel,
+  isGrpoSupported,
   isRawTextDatasetFormat,
   isTrainingLoraVariantSupportedOnDevice,
   isTrainingModelTypeSupportedOnDevice,
@@ -36,6 +37,13 @@ export {
   maxPromptLengthCap,
   maxPromptLengthPresets,
 } from "./lib/preference-limits";
+export { grpoRequestFrom, grpoValidationError } from "./lib/grpo-config";
+export { parseRlHistory } from "./lib/training-sse-stream";
+export {
+  preferenceLossTypes,
+  preferenceRequestFrom,
+  preferenceValidationError,
+} from "./lib/preference-config";
 export { useTrainingHistorySidebarItems } from "./hooks/use-training-history-sidebar";
 export { useTrainingRuntimeLifecycle } from "./hooks/use-training-runtime-lifecycle";
 export { useTrainingCompletionWatch } from "./hooks/use-training-completion-watch";
@@ -81,6 +89,8 @@ export type {
   ModelConfigResponse,
 } from "./api/models-api";
 export type {
+  RlMetricPoint,
+  RlMetrics,
   TrainingPhase,
   TrainingViewData,
   TrainingSeriesPoint,

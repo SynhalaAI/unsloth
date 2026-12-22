@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
+import type { GrpoConfig, PreferenceConfig } from "@/config/training";
 import type { ModelInventoryFormat } from "@/features/hub";
 import type {
   DatasetFormat,
@@ -25,7 +26,7 @@ import type {
 } from "../api/models-api";
 import type { DrafterCapability } from "./api";
 
-export type LoraVariant = "lora" | "rslora" | "loftq" | "dora";
+export type LoraVariant = "lora" | "rslora" | "loftq" | "dora" | "pissa";
 
 export interface CheckpointBackupConfig {
   enabled: boolean;
@@ -170,6 +171,7 @@ export interface TrainingConfigState {
   loraAlpha: number;
   loraDropout: number;
   loraVariant: LoraVariant;
+  loraPlusRatio: number | null;
   batchSize: number;
   gradientAccumulation: number;
   weightDecay: number;
@@ -190,6 +192,8 @@ export interface TrainingConfigState {
   /** null = the backend's default for the resolved strategy. */
   drafterLearningRate: number | null;
   drafterDraftSteps: number;
+  grpo: GrpoConfig;
+  preference: PreferenceConfig;
   /** Last /api/train/drafter-capability answer (its `model_name` says which model it is for). */
   drafterCapability: DrafterCapability | null;
   packing: boolean;
@@ -371,6 +375,7 @@ export interface TrainingConfigActions {
   setLoraAlpha: (alpha: number) => void;
   setLoraDropout: (dropout: number) => void;
   setLoraVariant: (variant: LoraVariant) => void;
+  setLoraPlusRatio: (ratio: number | null) => void;
   setBatchSize: (value: number) => void;
   setGradientAccumulation: (value: number) => void;
   setWeightDecay: (value: number) => void;
@@ -388,6 +393,8 @@ export interface TrainingConfigActions {
   setDrafterEpochs: (value: number) => void;
   setDrafterLearningRate: (value: number | null) => void;
   setDrafterDraftSteps: (value: number) => void;
+  setGrpo: (patch: Partial<GrpoConfig>) => void;
+  setPreference: (patch: Partial<PreferenceConfig>) => void;
   setDrafterCapability: (value: DrafterCapability | null) => void;
   setReplayDatasetEnabled: (value: boolean) => void;
   setReplayDataset: (value: string | null) => void;

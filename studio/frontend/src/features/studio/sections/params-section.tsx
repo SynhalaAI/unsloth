@@ -39,6 +39,8 @@ import { useShallow } from "zustand/react/shallow";
 import { DrafterSection } from "./drafter-section";
 import { FieldHint } from "./field-hint";
 import { CheckpointBackupSection } from "./checkpoint-backup-section";
+import { GrpoSection } from "./grpo-section";
+import { PreferenceSection } from "./preference-section";
 import { LoraParamsSection } from "./lora-params-section";
 import { TrainingHyperparametersSection } from "./training-hyperparameters-section";
 import { useMlxTrainingConfigPolicy } from "./use-mlx-training-config-policy";
@@ -596,6 +598,8 @@ export function ParamsSection({
           )}
         </div>
 
+        <GrpoSection />
+        <PreferenceSection />
         {showAdvanced && <LoraParamsSection />}
         {showAdvanced && (
           <TrainingHyperparametersSection

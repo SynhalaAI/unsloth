@@ -49,6 +49,7 @@ export function mapRunConfigToOverride(
     trainingMethod: parseBackendTrainingMethod(
       config.training_type,
       config.load_in_4bit,
+      config.rl_method,
     ),
     preferenceMethod: parseBackendPreferenceMethod(config.training_method),
     dpoBeta: config.dpo_beta as number | undefined,
@@ -92,6 +93,8 @@ export function mapRunConfigToOverride(
         ? "loftq"
         : config.use_dora
           ? "dora"
-          : "lora",
+          : config.use_pissa
+            ? "pissa"
+            : "lora",
   };
 }

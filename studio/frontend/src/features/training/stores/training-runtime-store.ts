@@ -9,6 +9,7 @@ import { normalizeRunParallel } from "../lib/parallel-plan.ts";
 import { isTrainingProgressForJob } from "../lib/training-stream-scope.ts";
 import type { RunParallelInfo } from "../types/parallel";
 import type {
+  RlMetricPoint,
   TrainingMetricsResponse,
   TrainingPhase,
   TrainingProgressPayload,
@@ -119,6 +120,7 @@ const initialState: TrainingRuntimeState = {
   grpoKlHistory: [],
   grpoCompletionLengthHistory: [],
   grpoClipRatioHistory: [],
+  rlHistory: [],
   resetGeneration: 0,
   stopRequested: false,
   configureRequest: 0,
@@ -170,6 +172,37 @@ function preserveEqualStrings(current: string[], incoming: string[]): string[] {
     return current;
   }
   return incoming;
+}
+
+export function upsertRlPoint(
+  points: RlMetricPoint[],
+  point: RlMetricPoint,
+): RlMetricPoint[] {
+  // An evaluation record at a trained step adds eval_* numbers to that step's point.
+  const existing = points.find((candidate) => candidate.step === point.step);
+  const next = points.filter((candidate) => candidate.step !== point.step);
+  next.push(existing ? { ...existing, ...point } : point);
+  next.sort((a, b) => a.step - b.step);
+  return next;
+}
+
+export function mergeRlHistory(
+  current: RlMetricPoint[],
+  incoming: RlMetricPoint[] | undefined,
+): RlMetricPoint[] {
+  if (!incoming?.length) return current;
+  const byStep = new Map<number, RlMetricPoint>();
+  for (const point of current) byStep.set(point.step, point);
+  let changed = false;
+  for (const point of incoming) {
+    if (typeof point?.step === "number" && Number.isFinite(point.step)) {
+      const existing = byStep.get(point.step);
+      byStep.set(point.step, existing ? { ...existing, ...point } : point);
+      changed = true;
+    }
+  }
+  if (!changed) return current;
+  return Array.from(byStep.values()).sort((a, b) => a.step - b.step);
 }
 
 function upsertPoint(
@@ -456,11 +489,12 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
         logpsChosenHistory: [],
         logpsRejectedHistory: [],
         meanTokenAccuracyHistory: [],
-  grpoRewardHistory: [],
-  grpoRewardStdHistory: [],
-  grpoKlHistory: [],
-  grpoCompletionLengthHistory: [],
-  grpoClipRatioHistory: [],
+        grpoRewardHistory: [],
+        grpoRewardStdHistory: [],
+        grpoKlHistory: [],
+        grpoCompletionLengthHistory: [],
+        grpoClipRatioHistory: [],
+        rlHistory: [],
         resetGeneration: state.resetGeneration + 1,
       })),
 
@@ -516,11 +550,12 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
           logpsChosenHistory: [],
           logpsRejectedHistory: [],
           meanTokenAccuracyHistory: [],
-  grpoRewardHistory: [],
-  grpoRewardStdHistory: [],
-  grpoKlHistory: [],
-  grpoCompletionLengthHistory: [],
-  grpoClipRatioHistory: [],
+          grpoRewardHistory: [],
+          grpoRewardStdHistory: [],
+          grpoKlHistory: [],
+          grpoCompletionLengthHistory: [],
+          grpoClipRatioHistory: [],
+          rlHistory: [],
           resetGeneration: state.resetGeneration + 1,
         };
       }),
@@ -613,11 +648,12 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
               logpsChosenHistory: [],
               logpsRejectedHistory: [],
               meanTokenAccuracyHistory: [],
-  grpoRewardHistory: [],
-  grpoRewardStdHistory: [],
-  grpoKlHistory: [],
-  grpoCompletionLengthHistory: [],
-  grpoClipRatioHistory: [],
+              grpoRewardHistory: [],
+              grpoRewardStdHistory: [],
+              grpoKlHistory: [],
+              grpoCompletionLengthHistory: [],
+              grpoClipRatioHistory: [],
+              rlHistory: [],
               resetGeneration: state.resetGeneration + 1,
               stopRequested: false,
             }
@@ -787,6 +823,10 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
                 metricHistory.grpoClipRatioHistory,
               )
             : runtimeState.grpoClipRatioHistory,
+          rlHistory: mergeRlHistory(
+            runtimeState.rlHistory,
+            payload.metric_history?.rl,
+          ),
         };
       }),
 
@@ -1006,6 +1046,10 @@ export const useTrainingRuntimeStore = create<TrainingRuntimeStore>()(
             step > 0 && grpoClipRatio !== null
               ? upsertPoint(state.grpoClipRatioHistory, step, grpoClipRatio)
               : state.grpoClipRatioHistory,
+          rlHistory:
+            step > 0 && payload.rl_metrics
+              ? upsertRlPoint(state.rlHistory, { step, ...payload.rl_metrics })
+              : state.rlHistory,
         };
       }),
   }),

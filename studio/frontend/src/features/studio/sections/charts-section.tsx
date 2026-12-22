@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright 2026-present the Unsloth AI Inc. team. All rights reserved. See /studio/LICENSE.AGPL-3.0
 
-import type { TrainingSeriesPoint } from "@/features/training";
+import type { RlMetricPoint, TrainingSeriesPoint } from "@/features/training";
 import type { GrpoRewardFunc, PreferenceTrainingMethod } from "@/types/training";
 import { type ReactElement, Suspense, lazy, useMemo } from "react";
 
@@ -44,6 +44,8 @@ interface ChartsSectionProps {
   preferenceMethod?: PreferenceTrainingMethod | null;
   grpoKlThreshold?: number | null;
   grpoRewardFuncs?: readonly GrpoRewardFunc[] | null;
+  /** GRPO runs: reward / KL / completion length per step. */
+  rlHistory?: RlMetricPoint[];
 }
 
 export function ChartsSection({
@@ -73,6 +75,7 @@ export function ChartsSection({
   preferenceMethod,
   grpoKlThreshold,
   grpoRewardFuncs,
+  rlHistory,
 }: ChartsSectionProps): ReactElement | null {
   const series = useMemo(
     () => ({
@@ -206,6 +209,7 @@ export function ChartsSection({
         preferenceMethod={preferenceMethod}
         grpoKlThreshold={grpoKlThreshold}
         grpoRewardFuncs={grpoRewardFuncs}
+        rlHistory={rlHistory}
       />
     </Suspense>
   );

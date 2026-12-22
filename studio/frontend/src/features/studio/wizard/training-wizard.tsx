@@ -22,18 +22,21 @@ import {
   useSettingsDialogStore,
 } from "@/features/settings";
 import { TrainModelSelector } from "@/features/train-model-picker";
+import { usePlatformStore } from "@/config/env";
 import {
   type DecisionCheckpoint,
   TRAINING_METHOD_META,
   TRAINING_METHOD_ORDER,
+  isGrpoSupported,
   useTrainingConfigStore,
 } from "@/features/training";
 import { ResumeCheckpointPicker } from "@/features/training/components/resume-checkpoint-picker";
 import { useT } from "@/i18n";
-import { ChipIcon, Settings01Icon } from "@/lib/hugeicons-derived";
+import { Settings01Icon } from "@/lib/hugeicons-derived";
 import { cn } from "@/lib/utils";
 import type { TrainingMethod } from "@/types/training";
 import {
+  AiMagicIcon,
   Database02Icon,
   Edit03Icon,
   Refresh01Icon,
@@ -107,6 +110,26 @@ function TrainingMethodSelect() {
       s.modelType === "decision" &&
       (s.decisionLayout === "clef" || s.decisionLayout === "llm"),
   );
+  const deviceType = usePlatformStore((state) => state.deviceType);
+  const cpuTrainingHost = usePlatformStore((state) =>
+    state.isCpuTrainingHost(),
+  );
+  // GRPO trains text models on a GPU; the card stays listed while it is the selection.
+  const grpoAvailable = useTrainingConfigStore(
+    (s) =>
+      s.trainingMethod === "grpo" ||
+      (!cpuTrainingHost &&
+        s.modelFormat !== "gguf" &&
+        isGrpoSupported(s.modelType, deviceType, s)),
+  );
+  // DPO / ORPO / KTO share GRPO's scope: text models on a GPU.
+  const preferenceAvailable = useTrainingConfigStore(
+    (s) =>
+      s.trainingMethod === "preference" ||
+      (!cpuTrainingHost &&
+        s.modelFormat !== "gguf" &&
+        isGrpoSupported(s.modelType, deviceType, s)),
+  );
   const activeMeta = TRAINING_METHOD_META[trainingMethod];
   const activeLabel = activeMeta ? t(activeMeta.labelKey) : trainingMethod;
   return (
@@ -122,7 +145,7 @@ function TrainingMethodSelect() {
         )}
         data-tour="studio-method"
       >
-        <span className="flex items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
             className={cn(
@@ -144,10 +167,13 @@ function TrainingMethodSelect() {
       >
         {TRAINING_METHOD_ORDER.filter(
           (method) =>
-            !isDecision ||
-            method === "lora" ||
-            method === "full" ||
-            (decisionTakesQlora && method === "qlora"),
+            (method !== "grpo" || (grpoAvailable && !isDecision)) &&
+            (method !== "preference" ||
+              (preferenceAvailable && !isDecision)) &&
+            (!isDecision ||
+              method === "lora" ||
+              method === "full" ||
+              (decisionTakesQlora && method === "qlora")),
         ).map((method) => {
           const meta = TRAINING_METHOD_META[method];
           return (
@@ -344,7 +370,7 @@ export function TrainingWizard({
       <SectionBox
         title={t("studio.wizard.modelTitle")}
         description={t("studio.wizard.modelDescription")}
-        icon={ChipIcon}
+        icon={AiMagicIcon}
         chipTint="var(--chart-1)"
       >
         <ModelPanel />

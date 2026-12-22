@@ -11,6 +11,7 @@ import {
   onTrainingRunUpdated,
   parseBackendPreferenceMethod,
   parseBackendTrainingMethod,
+  parseRlHistory,
   useTrainingActions,
 } from "@/features/training";
 import { normalizeRunParallel } from "@/features/training/lib/parallel-plan";
@@ -111,6 +112,7 @@ function mapToViewData(
     trainingMethod: parseBackendTrainingMethod(
       detail.config?.training_type,
       detail.config?.load_in_4bit,
+      detail.config?.rl_method,
     ),
     preferenceMethod: parseBackendPreferenceMethod(
       detail.config?.training_method,
@@ -277,6 +279,7 @@ export function HistoricalTrainingView({
   }
 
   const viewData = mapToViewData(detail, t);
+  const rlHistory = parseRlHistory(detail.metrics.rl_history);
   const configOverride = mapRunConfigToOverride(detail.config);
 
   return (
@@ -337,6 +340,7 @@ export function HistoricalTrainingView({
         preferenceMethod={viewData.preferenceMethod}
         grpoKlThreshold={configOverride?.grpoKlEarlyStopThreshold ?? null}
         grpoRewardFuncs={configOverride?.grpoRewardFuncs ?? null}
+        rlHistory={rlHistory}
       />
     </div>
   );

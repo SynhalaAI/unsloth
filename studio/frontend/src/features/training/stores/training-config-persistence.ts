@@ -348,7 +348,8 @@ function isLoraVariant(value: unknown): value is LoraVariant {
     value === "lora" ||
     value === "rslora" ||
     value === "loftq" ||
-    value === "dora"
+    value === "dora" ||
+    value === "pissa"
   );
 }
 

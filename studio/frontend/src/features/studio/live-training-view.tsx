@@ -82,6 +82,7 @@ export function LiveTrainingView(): ReactElement {
       grpoKlHistory: state.grpoKlHistory,
       grpoCompletionLengthHistory: state.grpoCompletionLengthHistory,
       grpoClipRatioHistory: state.grpoClipRatioHistory,
+      rlHistory: state.rlHistory,
       firstStepReceived: state.firstStepReceived,
       isStarting: state.isStarting,
     })),
@@ -275,6 +276,7 @@ export function LiveTrainingView(): ReactElement {
           grpoRewardFuncs={
             runConfigOverride?.grpoRewardFuncs ?? config.grpoRewardFuncs
           }
+          rlHistory={runtime.rlHistory}
         />
       </div>
       {showOverlay ? (
